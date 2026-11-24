@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdlib>
 #include <functional>
 #include <string>
 #include <vector>
@@ -124,6 +125,14 @@ public:
     {
         int failedCount = 0;
         int totalTests = 0;
+        // PS2X_TEST_FILTER=<text> runs only the tests whose name, or whose
+        // suite's name, contains the text.
+        const char* filter = std::getenv("PS2X_TEST_FILTER");
+        const auto wanted = [filter](const std::string& suite, const std::string& test)
+        {
+            return filter == nullptr || *filter == '\0' ||
+                   suite.find(filter) != std::string::npos || test.find(filter) != std::string::npos;
+        };
 
         for (auto& c : m_cases)
         {
@@ -135,6 +144,16 @@ public:
             TestCase testCase;
             suiteCallback(testCase);
 
+            bool anyWanted = false;
+            for (auto& cc : testCase.m_cases)
+            {
+                anyWanted = anyWanted || wanted(suiteName, cc.first);
+            }
+            if (!anyWanted)
+            {
+                continue;
+            }
+
             if (testCase.m_before)
             {
                 testCase.m_before();
@@ -144,6 +163,10 @@ public:
             {
                 const std::string& testName = cc.first;
                 const TestRunnerCallback& testFn = cc.second;
+                if (!wanted(suiteName, testName))
+                {
+                    continue;
+                }
 
                 totalTests++;
                 testCase.ClearFailures();
