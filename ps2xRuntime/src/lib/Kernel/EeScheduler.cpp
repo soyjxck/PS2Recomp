@@ -2256,21 +2256,35 @@ void EeScheduler::waitForEvent()
     }
     if (hasTimerDeadline)
     {
-        const auto timerHostDeadline = std::chrono::steady_clock::now() + eeCyclesToHostDuration(timerCycles);
-        if (timerHostDeadline < hostDeadline)
+        // Whichever is first in the game's time is waited for, the event or
+        // the timer's interrupt. Choosing by the host's clock instead (the
+        // timer at now plus its distance) took the timer whenever the game
+        // was ahead of the host by more than the timer was after the event:
+        // the cycles then jumped past the event, which was delivered late in
+        // the game's time by that much. A game waiting idle for a vertical
+        // blank with a timer overflowing a few milliseconds after it got the
+        // blank those milliseconds late.
+        const uint64_t timerCycle = m_eeCycle + timerCycles;
+        if (m_deadlines.empty())
         {
-            deadlineCycle = m_eeCycle + timerCycles;
-            hostDeadline = timerHostDeadline;
+            deadlineCycle = timerCycle;
+            hostDeadline = std::chrono::steady_clock::now() + eeCyclesToHostDuration(timerCycles);
+        }
+        else if (timerCycle < deadlineCycle)
+        {
+            // On the host's clock the interrupt is due as long before the
+            // event as it is in the game's time.
+            if (!turboEnabled())
+            {
+                hostDeadline -= eeCyclesToHostDuration(deadlineCycle - timerCycle);
+            }
+            deadlineCycle = timerCycle;
         }
     }
 
     if (turboEnabled())
     {
-        // Idle with no pacing: jump to whichever emulated deadline is first.
-        if (hasTimerDeadline && (m_deadlines.empty() || m_eeCycle + timerCycles < deadlineCycle))
-        {
-            deadlineCycle = m_eeCycle + timerCycles;
-        }
+        // Idle with no pacing: jump to the deadline at once.
         hostDeadline = kTurboAlreadyDue;
     }
 

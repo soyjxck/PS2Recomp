@@ -72,6 +72,10 @@ namespace
     constexpr uint32_t kInvocationQueuePc = 0x00160530u;
     constexpr uint32_t kInvocationQueueResumePc = 0x00160540u;
     constexpr uint32_t kInvocationQueueHandlerPc = 0x00160550u;
+    constexpr uint32_t kBlankTimerWaitPc = 0x00160560u;
+    constexpr uint32_t kBlankTimerBlankPc = 0x00160570u;
+    constexpr uint32_t kBlankTimerResumePc = 0x00160580u;
+    constexpr uint32_t kBlankTimerHandlerPc = 0x00160590u;
 
     constexpr uint32_t kTimer2Count = 0x10001000u;
     constexpr uint32_t kTimer2Mode = 0x10001010u;
@@ -93,6 +97,8 @@ namespace
     uint64_t g_vsyncTick = 0;
     uint64_t g_vsyncCsr = 0;
     std::atomic<bool> g_timer2Resumed{false};
+    std::atomic<bool> g_blankTimerDone{false};
+    uint64_t g_blankTimerTick = 0;
     uint32_t g_irqObservedSp = 0u;
     uint32_t g_invocationQueueRuns = 0u;
     uint32_t g_invocationQueueSp = 0u;
@@ -333,6 +339,58 @@ namespace
         g_dispatchTrace.push_back(3);
         g_resumedResult = getRegS32(*ctx, 2);
         g_timer2Resumed.store(true, std::memory_order_release);
+        ctx->pc = 0u;
+        runtime->requestStop();
+    }
+
+    // A thread that has used most of a field's cycles in no time on the host
+    // waits for the vertical blank, two milliseconds of the game's time away,
+    // with Timer2's compare interrupt due a millisecond after the blank.
+    void blankTimerHandler(uint8_t *, R5900Context *ctx, PS2Runtime *runtime)
+    {
+        g_dispatchTrace.push_back(3);
+        g_blankTimerTick = runtime->eeScheduler().currentVSyncTick();
+        PS2Memory &memory = runtime->memory();
+        memory.writeIORegister(kTimer2Mode, memory.readIORegister(kTimer2Mode) | kTimerModeEquf);
+        runtime->eeScheduler().signalSemaphore(g_testSemaphoreId, true);
+        ctx->pc = 0u;
+    }
+
+    void blankTimerWait(uint8_t *, R5900Context *ctx, PS2Runtime *runtime)
+    {
+        g_dispatchTrace.push_back(1);
+        EeScheduler &scheduler = runtime->eeScheduler();
+        g_testSemaphoreId = scheduler.createSemaphore(0, 1, 0u, 0u);
+        scheduler.addIrqHandler(false, 11u, kBlankTimerHandlerPc, true, 0u, 0u, 0u);
+
+        constexpr uint64_t kCyclesPerMillisecond = EeScheduler::kEeClockHz / 1000u;
+        scheduler.publishSnapshot();
+        const EeKernelSnapshot snapshot = scheduler.snapshot();
+        const uint64_t untilBlank = snapshot.nextEventCycle - snapshot.eeCycle;
+        scheduler.accountCycles(static_cast<uint32_t>(untilBlank - 2u * kCyclesPerMillisecond));
+
+        // Bus clock / 256 is 576 kHz: 1728 counts are three milliseconds.
+        PS2Memory &memory = runtime->memory();
+        memory.writeIORegister(kTimer2Count, 0u);
+        memory.writeIORegister(kTimer2Compare, 1728u);
+        memory.writeIORegister(kTimer2Mode,
+                               kTimerModeBusClockDiv256 | kTimerModeCue | kTimerModeCmpe | kTimerModeEquf);
+
+        ctx->pc = kBlankTimerBlankPc;
+        scheduler.waitVSync(scheduler.currentVSyncTick());
+    }
+
+    void blankTimerBlank(uint8_t *, R5900Context *ctx, PS2Runtime *runtime)
+    {
+        g_dispatchTrace.push_back(2);
+        ctx->pc = kBlankTimerResumePc;
+        runtime->eeScheduler().waitSemaphore(g_testSemaphoreId);
+    }
+
+    void blankTimerResume(uint8_t *, R5900Context *ctx, PS2Runtime *runtime)
+    {
+        g_dispatchTrace.push_back(4);
+        g_blankTimerDone.store(true, std::memory_order_release);
         ctx->pc = 0u;
         runtime->requestStop();
     }
@@ -704,6 +762,53 @@ void register_ps2_runtime_interrupt_tests()
                      "Timer2 flow should run wait, interrupt handler, then the resumed thread");
             t.Equals(g_resumedResult, g_testSemaphoreId,
                      "the Timer2 handler should hand the semaphore directly to the waiter");
+        });
+
+        tc.Run("an idle wait takes the vertical blank before a timer interrupt due after it", [](TestCase &t)
+        {
+            TestEnv env;
+            t.IsTrue(env.runtime.memory().initialize(), "runtime memory initialize should succeed");
+            env.runtime.registerFunction(kBlankTimerWaitPc, blankTimerWait);
+            env.runtime.registerFunction(kBlankTimerBlankPc, blankTimerBlank);
+            env.runtime.registerFunction(kBlankTimerResumePc, blankTimerResume);
+            env.runtime.registerFunction(kBlankTimerHandlerPc, blankTimerHandler);
+
+            g_dispatchTrace.clear();
+            g_blankTimerTick = ~0ull;
+            g_blankTimerDone.store(false, std::memory_order_release);
+            R5900Context mainContext{};
+            mainContext.pc = kBlankTimerWaitPc;
+            std::atomic<bool> schedulerThrew{false};
+            std::thread gameThread([&]()
+            {
+                try
+                {
+                    env.runtime.eeScheduler().reset(env.rdram.data(), mainContext);
+                    env.runtime.eeScheduler().run();
+                }
+                catch (...)
+                {
+                    schedulerThrew.store(true, std::memory_order_release);
+                }
+            });
+
+            const bool done = waitUntil([]()
+            {
+                return g_blankTimerDone.load(std::memory_order_acquire);
+            }, std::chrono::milliseconds(300));
+            if (!done)
+            {
+                env.runtime.requestStop();
+            }
+            gameThread.join();
+
+            t.IsTrue(done, "the blank and then the timer should wake the thread");
+            t.IsFalse(schedulerThrew.load(std::memory_order_acquire), "the scheduler should not throw");
+            const std::vector<int> expected{1, 2, 3, 4};
+            t.IsTrue(g_dispatchTrace == expected,
+                     "the thread should be resumed by the blank before the timer's handler runs");
+            t.Equals(g_blankTimerTick, static_cast<uint64_t>(1u),
+                     "the timer's handler should find the blank delivered");
         });
 
         tc.Run("scheduler stop wakes an idle VSync wait without a timeout", [](TestCase &t)
