@@ -275,6 +275,26 @@ namespace
         const std::vector<uint8_t> finalData(oracle.mem.getVU1Data(), oracle.mem.getVU1Data() + PS2_VU1_DATA_SIZE);
         const auto finalPackets = oracle.packets;
 
+        // A tag that asks for more than PATH1's buffer holds: the packet is
+        // refused and the VU stops where it is, compiled or not. What the
+        // last pairs wrote is still on its way then, and each side keeps
+        // that in its own form, so only where they stop is compared.
+        {
+            std::vector<uint8_t> refused = data;
+            const uint64_t tag = 0x7FFFu; // PACKED, sixteen registers, 32767 times
+            std::memcpy(&refused[kKickQword * 16u], &tag, sizeof(tag));
+            oracle.reset(initial, refused);
+            native.reset(initial, refused);
+            oracle.start(entry.pc, kWideBudget);
+            native.start(entry.pc, kWideBudget);
+            const VU1State &a = native.vu.state(), &b = oracle.vu.state();
+            if (!check(t, a.pc == b.pc && a.cycles == b.cycles && native.packets == oracle.packets,
+                       describe(entry, kWideBudget, oracle) + ": a kick PATH1 refuses (compiled stops at pc " +
+                           std::to_string(a.pc) + ", cycle " + std::to_string(a.cycles) + "; interpreted at pc " +
+                           std::to_string(b.pc) + ")"))
+                return;
+        }
+
         // A budget the program outlasts stops it at a block boundary and the
         // interpreter takes over; then the rest in uneven slices.
         std::vector<uint64_t> budgets;

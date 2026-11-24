@@ -101,6 +101,7 @@ struct Access
     static void setCycle(VU1Interpreter &vu, uint64_t cycle) { vu.m_cycle = cycle; }
     static uint8_t *data(VU1Interpreter &vu) { return vu.m_activeVuData; }
     static bool xgkickActive(const VU1Interpreter &vu) { return vu.m_xgkick.active; }
+    static bool stopRequested(const VU1Interpreter &vu) { return vu.m_stopRequested; }
     static void startXgkick(VU1Interpreter &vu, uint32_t address) { vu.startXgkick(address); }
     static void progressXgkick(VU1Interpreter &vu) { vu.progressXgkick(); }
     // As many calls of progressXgkick() in one: the qwords they send are

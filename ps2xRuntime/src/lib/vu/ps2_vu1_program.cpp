@@ -335,7 +335,11 @@ bool Run::progressKick(uint32_t cycle, uint32_t nextPc)
     Access::progressXgkick(m_vu);
     if (Access::xgkickActive(m_vu))
         return true;
-    if (Access::codeGeneration(m_vu) != m_generation)
+    // The interpreter takes over where the code was written under the
+    // program, and where PATH1 refused the packet and stopped the VU: a
+    // program that ran on would end two pairs and two cycles after the
+    // place the interpreter stops at.
+    if (Access::codeGeneration(m_vu) != m_generation || Access::stopRequested(m_vu))
         m_stale = true;
     return false;
 }
