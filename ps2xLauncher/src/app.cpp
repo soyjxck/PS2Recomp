@@ -300,6 +300,15 @@ namespace ps2x::launcher
         return value && *value ? value : nullptr;
     }
 
+    void setEnvironment(const char *name, const char *value)
+    {
+#if defined(_WIN32)
+        _putenv_s(environmentName(name).c_str(), value);
+#else
+        setenv(environmentName(name).c_str(), value, 1);
+#endif
+    }
+
     int run(int argc, char *argv[], const Game &described)
     {
         g_game = &described;

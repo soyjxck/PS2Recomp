@@ -19,7 +19,9 @@
 // start (n: the settings page, from 0); <ENVIRONMENT>_LAUNCHER_GRAB=<prefix>
 // saves the window as <prefix>_0.png once it has settled;
 // <ENVIRONMENT>_LAUNCHER_AUTO=quit then closes it, =play presses Play, =update
-// installs the release the check finds and starts it, or closes on a failure;
+// installs the release the check finds and starts it (the program started
+// closes by itself, its window saved as <prefix>_after_0.png), or closes on a
+// failure;
 // <ENVIRONMENT>_LAUNCHER_KEYS='Down,Down,Space,...' presses those keys, one
 // every 12 frames.
 #include "ui/pages.h"
@@ -772,6 +774,16 @@ namespace ps2x::launcher
                 }
                 if (job && job->collect())
                 {
+                    if (job->ok && tests.update)
+                    {
+                        // The program restarted takes this one's environment:
+                        // it is to close by itself, without a check of its
+                        // own, and save its window apart from this one's.
+                        setEnvironment("LAUNCHER_AUTO", "quit");
+                        setEnvironment("UPDATE_CHECK", "0");
+                        if (!tests.grab.empty())
+                            setEnvironment("LAUNCHER_GRAB", (tests.grab + "_after").c_str());
+                    }
                     if (job->ok && updateRestart(target, programDir))
                         *result = kQuit;
                     else if (tests.update)

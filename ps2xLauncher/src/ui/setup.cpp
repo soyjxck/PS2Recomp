@@ -11,7 +11,9 @@
 // Tests: <ENVIRONMENT>_SETUP_ADD=<path> adds a file or folder as the buttons
 // would; <ENVIRONMENT>_SETUP_AUTO=<n> presses the primary button of the next n
 // pages; with <ENVIRONMENT>_SETUP_GRAB=<prefix> every page is saved as
-// <prefix>_<n>.png.
+// <prefix>_<n>.png. With <ENVIRONMENT>_LAUNCHER_AUTO=quit as well, the page an
+// install ends on is closed once it has been saved: the launcher it closes to
+// then quits, and so the test ends by itself.
 #include "ui/pages.h"
 #include "ui/window.h"
 #include "game.h"
@@ -22,6 +24,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <future>
 #include <mutex>
 #include <thread>
@@ -76,6 +79,7 @@ namespace ps2x::launcher
             // tests (the top of this file)
             int autoLeft = 0, grabs = 0;
             std::string grab;
+            bool closeWhenDone = false;
 
             explicit Setup(Shared &window) : shared(window), base(window.base), have(installed(window.base))
             {
@@ -86,6 +90,8 @@ namespace ps2x::launcher
                     grab = prefix;
                 if (const char *path = environment("SETUP_ADD"))
                     add({pathFromUtf8(path)});
+                if (const char *automatic = environment("LAUNCHER_AUTO"))
+                    closeWhenDone = std::strcmp(automatic, "quit") == 0;
             }
 
             ~Setup() override
@@ -610,6 +616,10 @@ namespace ps2x::launcher
                     }
                     break;
                 }
+                // a test's end: the page the install ended on, once it has been saved
+                if (closeWhenDone && result == kGoOn && (step == Step::Done || step == Step::Failed) &&
+                    stepFrames >= kGrabAt + 5)
+                    result = closed;
                 return result;
             }
 

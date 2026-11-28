@@ -103,12 +103,12 @@ the game, and rebuild them all.
 | `<PREFIX>_WINDOW_UNFOCUSED=1` | The window opens without taking the focus. |
 | `<PREFIX>_WINDOW_HIDDEN=1` | The window is not shown; it is drawn all the same. |
 | `<PREFIX>_SETUP_ADD=<path>` | Adds a file or folder as the setup's buttons would. |
-| `<PREFIX>_SETUP_AUTO=<n>` | Presses the primary button of the setup's next n pages. |
+| `<PREFIX>_SETUP_AUTO=<n>` | Presses the primary button of the setup's next n pages. With `<PREFIX>_LAUNCHER_AUTO=quit` as well, the page an install ends on is closed once saved, and the launcher behind it quits: the test ends by itself. |
 | `<PREFIX>_SETUP_GRAB=<prefix>` | Every page of the setup saved as `<prefix>_<n>.png`. |
 | `<PREFIX>_LAUNCHER_OPEN=settings[:<n>]` or `update` | Opens a panel of the launcher at start; n is the settings page, from 0. |
 | `<PREFIX>_LAUNCHER_KEYS=Down,Space,...` | Presses those keys, one every 12 frames: Up, Down, Left, Right, Space, Enter, Esc, Tab, L1, R1. |
 | `<PREFIX>_LAUNCHER_GRAB=<prefix>` | The launcher saved as `<prefix>_0.png` once it has settled. |
-| `<PREFIX>_LAUNCHER_AUTO=quit`, `play` or `update` | Closes the launcher once it has settled, presses Play, or installs the update the check finds. |
+| `<PREFIX>_LAUNCHER_AUTO=quit`, `play` or `update` | Closes the launcher once it has settled, presses Play, or installs the update the check finds; the program an update restarts closes by itself, without a check of its own. |
 | `<PREFIX>_UPDATE_AS`, `_UPDATE_API`, `_UPDATE_ZIP` | The updater's: `src/update/update.h`. |
 
 ## Fonts

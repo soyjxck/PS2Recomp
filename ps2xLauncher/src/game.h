@@ -20,4 +20,6 @@ namespace ps2x::launcher
     // value, nullptr when it is not set or empty.
     std::string environmentName(const char *name);
     const char *environment(const char *name);
+    // Sets it, for this process and those it starts.
+    void setEnvironment(const char *name, const char *value);
 }
