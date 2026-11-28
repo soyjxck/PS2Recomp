@@ -9,6 +9,7 @@
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -63,6 +64,13 @@ namespace
         return instance;
     }
 
+    // What the game ships in its settings file (ps2x::setSettingDefaults).
+    std::map<std::string, std::string> &shipped()
+    {
+        static std::map<std::string, std::string> values;
+        return values;
+    }
+
     std::atomic<bool> g_open{false};
     std::atomic<int> g_frames{0}; // frames the game may run while the menu is open
 
@@ -83,40 +91,12 @@ namespace
         return end != text.c_str() && *end == '\0';
     }
 
-    // The choice a value written in the file or the environment means: the
-    // same word, the same number written another way, or on and off however
-    // they are written. -1 when it is none of them.
-    int choiceFor(const ps2x::SettingRow &row, const std::string &written)
-    {
-        const std::string value = lowered(trimmed(written));
-        for (size_t n = 0; n < row.choices.size(); ++n)
-            if (lowered(row.choices[n].value) == value)
-                return static_cast<int>(n);
-        double number = 0.0, other = 0.0;
-        if (isNumber(value, number))
-            for (size_t n = 0; n < row.choices.size(); ++n)
-                if (isNumber(row.choices[n].value, other) && other == number)
-                    return static_cast<int>(n);
-        int on = -1, off = -1;
-        for (size_t n = 0; n < row.choices.size(); ++n)
-        {
-            const std::string choice = lowered(row.choices[n].value);
-            if (choice == "on")
-                on = static_cast<int>(n);
-            else if (choice == "off")
-                off = static_cast<int>(n);
-        }
-        if (on >= 0 && off >= 0 && row.choices.size() == 2u)
-            return value == "on" || value == "yes" || value == "true" || std::atof(value.c_str()) != 0.0 ? on : off;
-        return -1;
-    }
-
     void giveValue(Row &row, const char *written)
     {
         row.other.clear();
         if (!written || !*written)
             row.running = static_cast<int>(std::min(row.row.otherwise, row.row.choices.size() - 1u));
-        else if ((row.running = choiceFor(row.row, written)) < 0)
+        else if ((row.running = ps2x::settingChoice(row.row, written)) < 0)
             row.other = written;
         row.shown = row.running;
     }
@@ -453,6 +433,55 @@ namespace
     }
 }
 
+int ps2x::settingChoice(const SettingRow &row, const std::string &written)
+{
+    const std::string value = lowered(trimmed(written));
+    for (size_t n = 0; n < row.choices.size(); ++n)
+        if (lowered(row.choices[n].value) == value)
+            return static_cast<int>(n);
+    double number = 0.0, other = 0.0;
+    if (isNumber(value, number))
+        for (size_t n = 0; n < row.choices.size(); ++n)
+            if (isNumber(row.choices[n].value, other) && other == number)
+                return static_cast<int>(n);
+    int on = -1, off = -1;
+    for (size_t n = 0; n < row.choices.size(); ++n)
+    {
+        const std::string choice = lowered(row.choices[n].value);
+        if (choice == "on")
+            on = static_cast<int>(n);
+        else if (choice == "off")
+            off = static_cast<int>(n);
+    }
+    if (on >= 0 && off >= 0 && row.choices.size() == 2u)
+        return value == "on" || value == "yes" || value == "true" || std::atof(value.c_str()) != 0.0 ? on : off;
+    return -1;
+}
+
+void ps2x::setSettingDefaults(const std::string &settingsFile)
+{
+    shipped() = settingsIn(settingsFile);
+}
+
+size_t ps2x::settingDefault(const SettingRow &row)
+{
+    const auto found = shipped().find(row.key);
+    if (found != shipped().end() && !found->second.empty())
+        if (const int choice = settingChoice(row, found->second); choice >= 0)
+            return static_cast<size_t>(choice);
+    return std::min(row.otherwise, row.choices.size() - 1u);
+}
+
+std::vector<ps2x::SettingRow> ps2x::settingRows()
+{
+    Menu &all = menu();
+    addRuntimeRows(all);
+    std::vector<SettingRow> rows;
+    for (const Row &row : all.rows)
+        rows.push_back(row.row);
+    return rows;
+}
+
 void ps2x::addSettingRow(SettingRow row)
 {
     if (row.choices.empty() || row.key.empty())
@@ -569,7 +598,7 @@ void ps2x::settingsMenuFrame()
         }
         else if ((pressed & kCross) != 0u)
             for (Row *row : rows)
-                choose(all, *row, static_cast<int>(std::min(row->row.otherwise, row->row.choices.size() - 1u)));
+                choose(all, *row, static_cast<int>(ps2x::settingDefault(row->row)));
     }
     describe(all, now);
 }

@@ -1,5 +1,6 @@
 #include "runtime/ps2_pad.h"
 #include "runtime/ps2_input.h"
+#include "runtime/ps2_input_bindings.h"
 #include "runtime/ps2_settings.h"
 #include "ps2_host_backend.h"
 
@@ -10,6 +11,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -84,6 +86,28 @@ namespace
     // A key or mouse button, as raylib numbers them; mouse buttons from 1000.
     constexpr int kMouseBase = 1000;
 
+    constexpr int kMouseButtons[] = {MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE, MOUSE_BUTTON_SIDE,
+                                     MOUSE_BUTTON_EXTRA}; // mouse1 to mouse5
+
+    // The keys the file names by a word. Where a key has two, its first is
+    // the one a settings page writes.
+    constexpr struct
+    {
+        const char *name;
+        int key;
+    } kNamedKeys[] = {
+        {"space", KEY_SPACE},      {"enter", KEY_ENTER},        {"return", KEY_ENTER},
+        {"tab", KEY_TAB},          {"escape", KEY_ESCAPE},      {"esc", KEY_ESCAPE},
+        {"backspace", KEY_BACKSPACE}, {"up", KEY_UP},           {"down", KEY_DOWN},
+        {"left", KEY_LEFT},        {"right", KEY_RIGHT},        {"lshift", KEY_LEFT_SHIFT},
+        {"rshift", KEY_RIGHT_SHIFT}, {"lctrl", KEY_LEFT_CONTROL}, {"rctrl", KEY_RIGHT_CONTROL},
+        {"lalt", KEY_LEFT_ALT},    {"ralt", KEY_RIGHT_ALT},     {"comma", KEY_COMMA},
+        {"period", KEY_PERIOD},    {"slash", KEY_SLASH},        {"semicolon", KEY_SEMICOLON},
+        {"minus", KEY_MINUS},      {"equal", KEY_EQUAL},        {"insert", KEY_INSERT},
+        {"delete", KEY_DELETE},    {"home", KEY_HOME},          {"end", KEY_END},
+        {"pageup", KEY_PAGE_UP},   {"pagedown", KEY_PAGE_DOWN},
+    };
+
     int keyNamed(std::string name)
     {
         name = ps2x::settings_detail::lowered(ps2x::settings_detail::trimmed(name));
@@ -104,32 +128,61 @@ namespace
         if (name.size() == 3 && name.compare(0, 2, "kp") == 0 && std::isdigit(static_cast<unsigned char>(name[2])))
             return KEY_KP_0 + (name[2] - '0');
         if (name.size() == 6 && name.compare(0, 5, "mouse") == 0 && name[5] >= '1' && name[5] <= '5')
-        {
-            static constexpr int buttons[] = {MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE,
-                                              MOUSE_BUTTON_SIDE, MOUSE_BUTTON_EXTRA};
-            return kMouseBase + buttons[name[5] - '1'];
-        }
-        static const struct
-        {
-            const char *name;
-            int key;
-        } named[] = {
-            {"space", KEY_SPACE},      {"enter", KEY_ENTER},        {"return", KEY_ENTER},
-            {"tab", KEY_TAB},          {"escape", KEY_ESCAPE},      {"esc", KEY_ESCAPE},
-            {"backspace", KEY_BACKSPACE}, {"up", KEY_UP},           {"down", KEY_DOWN},
-            {"left", KEY_LEFT},        {"right", KEY_RIGHT},        {"lshift", KEY_LEFT_SHIFT},
-            {"rshift", KEY_RIGHT_SHIFT}, {"lctrl", KEY_LEFT_CONTROL}, {"rctrl", KEY_RIGHT_CONTROL},
-            {"lalt", KEY_LEFT_ALT},    {"ralt", KEY_RIGHT_ALT},     {"comma", KEY_COMMA},
-            {"period", KEY_PERIOD},    {"slash", KEY_SLASH},        {"semicolon", KEY_SEMICOLON},
-            {"minus", KEY_MINUS},      {"equal", KEY_EQUAL},        {"insert", KEY_INSERT},
-            {"delete", KEY_DELETE},    {"home", KEY_HOME},          {"end", KEY_END},
-            {"pageup", KEY_PAGE_UP},   {"pagedown", KEY_PAGE_DOWN},
-        };
-        for (const auto &entry : named)
+            return kMouseBase + kMouseButtons[name[5] - '1'];
+        for (const auto &entry : kNamedKeys)
             if (name == entry.name)
                 return entry.key;
         return 0;
     }
+
+    // The word keyNamed() takes for a key: see runtime/ps2_input_bindings.h.
+    std::string keyWord(int key)
+    {
+        if (key >= KEY_A && key <= KEY_Z)
+            return std::string(1, static_cast<char>('a' + (key - KEY_A)));
+        if (key >= KEY_ZERO && key <= KEY_NINE)
+            return std::string(1, static_cast<char>('0' + (key - KEY_ZERO)));
+        if (key >= KEY_F1 && key <= KEY_F12)
+            return "f" + std::to_string(key - KEY_F1 + 1);
+        if (key >= KEY_KP_0 && key <= KEY_KP_9)
+            return "kp" + std::to_string(key - KEY_KP_0);
+        for (size_t n = 0; n < std::size(kMouseButtons); ++n)
+            if (key == kMouseBase + kMouseButtons[n])
+                return "mouse" + std::to_string(n + 1);
+        for (const auto &entry : kNamedKeys)
+            if (key == entry.key)
+                return entry.name;
+        return {};
+    }
+
+    // What [input] binds, with the keys each has when the file says nothing:
+    // see runtime/ps2_input_bindings.h.
+    constexpr Ps2xInputBinding kBindings[] = {
+        {"cross", "Cross", "space, x"},
+        {"circle", "Circle", "c, escape"},
+        {"square", "Square", "mouse1, z, kp0"},
+        {"triangle", "Triangle", "mouse2, v, kp1"},
+        {"l1", "L1", "q"},
+        {"r1", "R1", "e"},
+        {"l2", "L2", "lshift"},
+        {"r2", "R2", "rshift, f"},
+        {"l3", "L3", "none"},
+        {"r3", "R3", "mouse3"},
+        {"start", "Start", "enter"},
+        {"select", "Select", "tab"},
+        {"up", "D-Pad Up", "up"},
+        {"down", "D-Pad Down", "down"},
+        {"left", "D-Pad Left", "left"},
+        {"right", "D-Pad Right", "right"},
+        {"stick_up", "Left Stick Up", "w"},
+        {"stick_down", "Left Stick Down", "s"},
+        {"stick_left", "Left Stick Left", "a"},
+        {"stick_right", "Left Stick Right", "d"},
+        {"look_up", "Right Stick Up", "none"},
+        {"look_down", "Right Stick Down", "none"},
+        {"look_left", "Right Stick Left", "none"},
+        {"look_right", "Right Stick Right", "none"},
+    };
 
     bool keyDown(int key)
     {
@@ -224,16 +277,26 @@ namespace
         case KEY_END: return "End";
         case KEY_PAGE_UP: return "Page Up";
         case KEY_PAGE_DOWN: return "Page Down";
+        case KEY_COMMA: return "Comma";
+        case KEY_PERIOD: return "Period";
+        case KEY_SLASH: return "Slash";
+        case KEY_SEMICOLON: return "Semicolon";
+        case KEY_MINUS: return "Minus";
+        case KEY_EQUAL: return "Equals";
         default: return "";
         }
     }
 
-    // The keys of [input] <name>, or of `otherwise` where the file has none.
-    Keys bound(const char *name, const char *otherwise)
+    // The keys of [input] <name>, or the binding's own where the file has none.
+    Keys bound(const char *name)
     {
         const std::string key = std::string("input.") + name;
         const char *value = ps2x::setting(nullptr, key.c_str());
-        const std::string text = value ? value : otherwise;
+        std::string text = value ? value : "";
+        if (!value)
+            for (const Ps2xInputBinding &binding : kBindings)
+                if (std::strcmp(binding.key, name) == 0)
+                    text = binding.otherwise;
         Keys keys;
         size_t at = 0;
         while (at <= text.size())
@@ -264,22 +327,12 @@ namespace
         Bindings()
         {
             buttons = {
-                {PAD_CROSS, bound("cross", "space, x")},
-                {PAD_CIRCLE, bound("circle", "c, escape")},
-                {PAD_SQUARE, bound("square", "mouse1, z, kp0")},
-                {PAD_TRIANGLE, bound("triangle", "mouse2, v, kp1")},
-                {PAD_L1, bound("l1", "q")},
-                {PAD_R1, bound("r1", "e")},
-                {PAD_L2, bound("l2", "lshift")},
-                {PAD_R2, bound("r2", "rshift, f")},
-                {PAD_L3, bound("l3", "none")},
-                {PAD_R3, bound("r3", "mouse3")},
-                {PAD_START, bound("start", "enter")},
-                {PAD_SELECT, bound("select", "tab")},
-                {PAD_UP, bound("up", "up")},
-                {PAD_DOWN, bound("down", "down")},
-                {PAD_LEFT, bound("left", "left")},
-                {PAD_RIGHT, bound("right", "right")},
+                {PAD_CROSS, bound("cross")},       {PAD_CIRCLE, bound("circle")}, {PAD_SQUARE, bound("square")},
+                {PAD_TRIANGLE, bound("triangle")}, {PAD_L1, bound("l1")},         {PAD_R1, bound("r1")},
+                {PAD_L2, bound("l2")},             {PAD_R2, bound("r2")},         {PAD_L3, bound("l3")},
+                {PAD_R3, bound("r3")},             {PAD_START, bound("start")},   {PAD_SELECT, bound("select")},
+                {PAD_UP, bound("up")},             {PAD_DOWN, bound("down")},     {PAD_LEFT, bound("left")},
+                {PAD_RIGHT, bound("right")},
             };
             for (Button &button : buttons)
                 if (!button.keys.empty())
@@ -287,14 +340,14 @@ namespace
                     button.label = keyLabel(button.keys.front());
                     button.name = keyName(button.keys.front());
                 }
-            stick[0] = bound("stick_up", "w");
-            stick[1] = bound("stick_down", "s");
-            stick[2] = bound("stick_left", "a");
-            stick[3] = bound("stick_right", "d");
-            look[0] = bound("look_up", "none");
-            look[1] = bound("look_down", "none");
-            look[2] = bound("look_left", "none");
-            look[3] = bound("look_right", "none");
+            stick[0] = bound("stick_up");
+            stick[1] = bound("stick_down");
+            stick[2] = bound("stick_left");
+            stick[3] = bound("stick_right");
+            look[0] = bound("look_up");
+            look[1] = bound("look_down");
+            look[2] = bound("look_left");
+            look[3] = bound("look_right");
             mouseLook = ps2x::settingOn(nullptr, "input.mouse_look", true);
             if (const char *value = ps2x::setting(nullptr, "input.mouse_sensitivity"))
                 sensitivity = std::clamp(static_cast<float>(std::atof(value)), 0.05f, 20.0f);
@@ -547,6 +600,39 @@ const char *ps2xInputKeyName(uint16_t button)
         if (bound.mask == button)
             return bound.name.c_str();
     return "";
+}
+
+const Ps2xInputBinding *ps2xInputBindings(size_t *count)
+{
+    *count = std::size(kBindings);
+    return kBindings;
+}
+
+const char *ps2xInputKeyWord(int key)
+{
+    // Made once and kept: what is handed out stays good.
+    static const std::map<int, std::string> words = []
+    {
+        std::map<int, std::string> all;
+        for (int known = 0; known < kMouseBase + 8; ++known)
+            if (std::string word = keyWord(known); !word.empty())
+                all.emplace(known, std::move(word));
+        return all;
+    }();
+    const auto found = words.find(key);
+    return found == words.end() ? "" : found->second.c_str();
+}
+
+const char *ps2xInputWordName(const char *word)
+{
+    static std::mutex mutex;
+    static std::map<int, std::string> names; // by key: what is handed out stays good
+    const int key = keyNamed(word ? word : "");
+    if (key == 0)
+        return "";
+    std::lock_guard lock(mutex);
+    const auto found = names.find(key);
+    return (found != names.end() ? found : names.emplace(key, keyName(key)).first)->second.c_str();
 }
 
 uint16_t ps2xInputButtons()

@@ -1,14 +1,20 @@
 #include "MiniTest.h"
 #include "runtime/ps2_display_mode.h"
+#include "runtime/ps2_input_bindings.h"
 #include "runtime/ps2_settings.h"
+#include "runtime/ps2_settings_menu.h"
 #include "runtime/ps2_settings_store.h"
 
+#include <algorithm>
 #include <string>
 #include <utility>
 #include <vector>
 
 // The settings file rewritten with changed values (ps2_settings_store.cpp),
-// and a value set while the game runs standing in the file's place.
+// and a value set while the game runs standing in the file's place. And what
+// a launcher takes from the runtime to show the same settings before the game
+// starts: a file's text read, the menu's lines and what Restore Defaults
+// gives them, the key bindings and their words.
 
 namespace
 {
@@ -107,5 +113,111 @@ void register_ps2_settings_store_tests()
             // What the menu writes is what is read back.
             for (const DisplayMode mode : {DisplayMode::Window, DisplayMode::Borderless, DisplayMode::Exclusive})
                 t.IsTrue(from(ps2x::displayModeValue(mode)) == mode, "a mode's own word names it");
+        });
+
+        tc.Run("a file's text is read as the game reads the file", [](TestCase &t)
+               {
+            const auto values = ps2x::settingsIn("; a comment\r\n"
+                                                 "top = 1\r\n"
+                                                 "[Display]\r\n"
+                                                 "Aspect = 16:9   ; the picture's shape\r\n"
+                                                 "; window = 640x480\r\n"
+                                                 "window=1280x720\r\n"
+                                                 "[input]\n"
+                                                 "cross = space, x\n"
+                                                 "l3 =\n");
+            t.Equals(values.size(), static_cast<size_t>(5), "a value for each line that sets one");
+            t.Equals(values.at("top"), std::string("1"), "a key before any section has no section");
+            t.Equals(values.at("display.aspect"), std::string("16:9"), "section and key in lower case, the comment left off");
+            t.Equals(values.at("display.window"), std::string("1280x720"), "a commented line sets nothing");
+            t.Equals(values.at("input.cross"), std::string("space, x"), "a value of several words");
+            t.Equals(values.at("input.l3"), std::string(""), "a key set to nothing");
+        });
+
+        tc.Run("a written value names one of a line's choices", [](TestCase &t)
+               {
+            ps2x::SettingRow row;
+            row.key = "test.scale";
+            row.choices = {{"1", "1x"}, {"2", "2x"}, {"native", "Native"}};
+            t.Equals(ps2x::settingChoice(row, " Native "), 2, "the same word, whatever its case and the blanks about it");
+            t.Equals(ps2x::settingChoice(row, "2.0"), 1, "the same number written another way");
+            t.Equals(ps2x::settingChoice(row, "5"), -1, "none of them");
+            ps2x::SettingRow flag;
+            flag.key = "test.flag";
+            flag.choices = {{"on", "On"}, {"off", "Off"}};
+            t.Equals(ps2x::settingChoice(flag, "yes"), 0, "on, however it is written");
+            t.Equals(ps2x::settingChoice(flag, "0"), 1, "and off");
+        });
+
+        tc.Run("Restore Defaults goes back to the shipped file's values", [](TestCase &t)
+               {
+            ps2x::SettingRow row;
+            row.key = "defaults_test.renderer";
+            row.choices = {{"gpu", "Graphics Card"}, {"software", "Software"}};
+            row.otherwise = 1;
+            ps2x::SettingRow other = row;
+            other.key = "defaults_test.other";
+            t.Equals(ps2x::settingDefault(row), static_cast<size_t>(1), "with no file given, the line's own");
+            ps2x::setSettingDefaults("[defaults_test]\nrenderer = gpu\nother = sideways\n");
+            t.Equals(ps2x::settingDefault(row), static_cast<size_t>(0), "the file's value");
+            t.Equals(ps2x::settingDefault(other), static_cast<size_t>(1), "a value that is no choice: the line's own");
+            ps2x::setSettingDefaults("");
+            t.Equals(ps2x::settingDefault(row), static_cast<size_t>(1), "and the line's own again without the file");
+        });
+
+        tc.Run("the menu's lines are the runtime's and the game's, in its order", [](TestCase &t)
+               {
+            ps2x::SettingRow row;
+            row.page = "Graphics";
+            row.key = "display.rows_test";
+            row.after = "display.aspect";
+            row.label = "A Game's Line";
+            row.choices = {{"on", "On"}, {"off", "Off"}};
+            ps2x::addSettingRow(row);
+            const std::vector<ps2x::SettingRow> rows = ps2x::settingRows();
+            const auto at = [&rows](const char *key)
+            {
+                return std::find_if(rows.begin(), rows.end(), [key](const ps2x::SettingRow &each) { return each.key == key; }) -
+                       rows.begin();
+            };
+            t.IsTrue(!rows.empty() && rows.front().key == "display.fullscreen", "the runtime's lines come first");
+            t.IsTrue(at("display.rows_test") < static_cast<std::ptrdiff_t>(rows.size()), "the game's line is among them");
+            t.Equals(at("display.rows_test"), at("display.aspect") + 1, "under the line it asked to be under");
+            t.IsTrue(at("audio.volume") < static_cast<std::ptrdiff_t>(rows.size()), "the sound's line is there");
+        });
+
+        tc.Run("every key binding's own keys have a word and a name", [](TestCase &t)
+               {
+            size_t count = 0;
+            const Ps2xInputBinding *bindings = ps2xInputBindings(&count);
+            t.IsTrue(count >= 24u, "the buttons, the directions and both sticks");
+            // The words some key has, as a settings page would write them.
+            std::vector<std::string> words;
+            for (int key = 0; key < 1008; ++key)
+                if (const char *word = ps2xInputKeyWord(key); *word)
+                    words.emplace_back(word);
+            t.IsTrue(std::find(words.begin(), words.end(), "space") != words.end(), "space is one");
+            t.IsTrue(std::find(words.begin(), words.end(), "mouse1") != words.end(), "and the mouse's left button");
+            bool allKnown = true, allNamed = true;
+            for (size_t n = 0; n < count; ++n)
+            {
+                const std::string bound = bindings[n].otherwise;
+                for (size_t from = 0; from <= bound.size();)
+                {
+                    const size_t comma = std::min(bound.find(',', from), bound.size());
+                    std::string word = bound.substr(from, comma - from);
+                    word.erase(0, word.find_first_not_of(' '));
+                    from = comma + 1;
+                    if (word.empty() || word == "none")
+                        continue;
+                    allKnown = allKnown && std::find(words.begin(), words.end(), word) != words.end();
+                    allNamed = allNamed && *ps2xInputWordName(word.c_str()) != '\0';
+                }
+            }
+            t.IsTrue(allKnown, "a word in a binding's own keys is the word of a key");
+            t.IsTrue(allNamed, "and names a key a settings page can show");
+            t.Equals(std::string(ps2xInputWordName("kp0")), std::string("Numpad 0"), "a key's name in full");
+            t.Equals(std::string(ps2xInputWordName("return")), std::string("Enter"), "a key's second word names it too");
+            t.Equals(std::string(ps2xInputWordName("nothing")), std::string(""), "no key, no name");
         }); });
 }

@@ -59,6 +59,26 @@ namespace ps2x
     // place. On the thread with the window, before the menu is first opened.
     void addSettingRow(SettingRow row);
 
+    // Every line the menu has, the runtime's and the game's, in the menu's
+    // order: for a launcher that shows the same settings before the game
+    // starts. The game's are those added by now.
+    std::vector<SettingRow> settingRows();
+
+    // The choice of `row` that a value written in the settings file or the
+    // environment means: the same word, the same number written another
+    // way, or on and off however they are written. -1 when it is none of
+    // them.
+    int settingChoice(const SettingRow &row, const std::string &written);
+
+    // What a game ships in its settings file, as that file's text: Restore
+    // Defaults then puts a line back to the value the file has for it, and
+    // to its `otherwise` only where the file has none. Before the menu is
+    // first opened.
+    void setSettingDefaults(const std::string &settingsFile);
+
+    // The choice Restore Defaults puts a line back to.
+    size_t settingDefault(const SettingRow &row);
+
     // The menu as it is to be drawn.
     struct SettingsMenuLine
     {

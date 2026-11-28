@@ -1,6 +1,7 @@
 #include "runtime/ps2_settings_store.h"
 #include "runtime/ps2_settings.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <deque>
@@ -80,6 +81,28 @@ namespace
         }
         return line;
     }
+}
+
+std::map<std::string, std::string> ps2x::settingsIn(const std::string &text)
+{
+    std::map<std::string, std::string> values;
+    std::string section;
+    for (size_t at = 0; at < text.size();)
+    {
+        const size_t end = std::min(text.find('\n', at), text.size());
+        std::string body = text.substr(at, end - at);
+        at = end + 1;
+        const Line line = parsed(body);
+        if (line.isSection)
+            section = line.section;
+        if (line.key.empty())
+            continue;
+        const size_t comment = body.find_first_of(";#");
+        if (comment != std::string::npos)
+            body.erase(comment);
+        values[section.empty() ? line.key : section + "." + line.key] = trimmed(body.substr(body.find('=') + 1));
+    }
+    return values;
 }
 
 std::string ps2x::settingsFileWith(const std::string &text,

@@ -13,6 +13,7 @@
 // change; what a change does while the game runs is up to whoever makes it
 // (the settings menu calls a row's `apply`).
 
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -29,6 +30,10 @@ namespace ps2x
     // The settings file: PS2X_SETTINGS, else settings.ini where the game was
     // started.
     const char *settingsPath();
+
+    // What a settings file's text sets, "section.key" in lower case to its
+    // value, as ps2x::setting() takes the file.
+    std::map<std::string, std::string> settingsIn(const std::string &text);
 
     // The text of a settings file with these values ("section.key", value)
     // put into it: what saveSettings() makes of the file.
