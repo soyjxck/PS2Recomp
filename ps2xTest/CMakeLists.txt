@@ -41,6 +41,13 @@ add_library(ps2_test_lib STATIC
     src/ps2_recompiler_tests.cpp
     src/ps2_runtime_expansion_tests.cpp
     src/ps2_mmi_tests.cpp
+    # The launcher's updater, from its sources: they need nothing of the
+    # launcher's window, so they are tested whether or not it is built.
+    src/ps2_launcher_update_tests.cpp
+    ${CMAKE_SOURCE_DIR}/ps2xLauncher/src/update/update.cpp
+    ${CMAKE_SOURCE_DIR}/ps2xLauncher/src/update/zip.cpp
+    ${CMAKE_SOURCE_DIR}/ps2xLauncher/src/update/inflate.cpp
+    ${CMAKE_SOURCE_DIR}/ps2xLauncher/src/update/sha256.cpp
 )
 
 target_include_directories(ps2_test_lib PRIVATE
@@ -49,6 +56,7 @@ target_include_directories(ps2_test_lib PRIVATE
     ${CMAKE_SOURCE_DIR}/ps2xAnalyzer/include
     ${CMAKE_SOURCE_DIR}/ps2xRuntime/include
     ${CMAKE_SOURCE_DIR}/ps2xRuntime/src/lib
+    ${CMAKE_SOURCE_DIR}/ps2xLauncher/src
 )
 
 target_link_libraries(ps2_test_lib PRIVATE
@@ -60,6 +68,9 @@ target_link_libraries(ps2_test_lib PRIVATE
 
 if(UNIX AND NOT APPLE)
     target_link_libraries(ps2_test_lib PRIVATE ${CMAKE_DL_LIBS})
+endif()
+if(WIN32)
+    target_link_libraries(ps2_test_lib PRIVATE winhttp shell32) # the updater's download
 endif()
 
 add_executable(ps2x_tests
