@@ -1,0 +1,141 @@
+#ifndef PS2X_LAUNCHER_H
+#define PS2X_LAUNCHER_H
+
+// A recompiled game as a player gets it: one program that installs the game
+// from the player's own disc the first time it is started (the setup), opens
+// on a launcher each time after that (Play, the settings, the game's files)
+// and then runs the game on the runtime.
+//
+// The game's own main() describes the game and hands over:
+//
+//   int ps2x_runtime_main(int argc, char *argv[]);   // ps2xRuntime/src/main.cpp,
+//                                                    // compiled with PS2X_RUNTIME_MAIN
+//   int main(int argc, char *argv[])
+//   {
+//       ps2x::launcher::Game game;
+//       game.name = "Drakengard 2";
+//       ...
+//       game.runtimeMain = &ps2x_runtime_main;
+//       return ps2x::launcher::run(argc, argv, game);
+//   }
+//
+// What the program then takes on its command line (`program` is Game::program):
+//
+//   program                      the installed game: the setup first while it
+//                                is not installed, else the launcher (unless
+//                                the settings switch it off), then the game
+//   program --play               the installed game at once, no launcher
+//   program --launcher           the launcher, whatever the settings say
+//   program --setup              the setup, even when the game is installed
+//   program --install <disc>     the same install from the command line
+//                                (<disc>: the .iso, or the folder holding the
+//                                disc's files)
+//   program <guest executable>   the runtime on that file, as it is: what the
+//                                test and recording scripts of a source tree do
+//
+// The game is installed beside the program (in ~/Library/Application Support
+// on a Mac, when the program sits in an .app bundle), or in the folder
+// <ENVIRONMENT>_INSTALL_BASE names: its disc's files in game/, settings.ini
+// beside them. Built without PS2X_ENABLE_DEBUG_UI there are no windows: the
+// command line installs, and the game starts at once.
+//
+// Readme.md beside this library has the settings, the tests' switches and how
+// a game's CMake takes it in.
+
+#include <cstdint>
+#include <filesystem>
+#include <vector>
+
+namespace ps2x::launcher
+{
+    struct Colour
+    {
+        uint8_t red = 0, green = 0, blue = 0;
+    };
+
+    // A picture, four bytes a pixel: red, green, blue, alpha.
+    struct Picture
+    {
+        std::vector<uint8_t> rgba;
+        int width = 0, height = 0;
+    };
+
+    // A variable the installed game is started with unless it is set already.
+    struct EnvironmentDefault
+    {
+        const char *name = "";
+        const char *value = "";
+    };
+
+    struct Game
+    {
+        // "Drakengard 2": in sentences and window titles ("Drakengard 2 Recompiled").
+        const char *name = "";
+        // The title at the top left of the launcher: the word, and a mark
+        // after it in the accent colour ("DRAKENGARD", "2"; the mark may be "").
+        const char *titleWord = "";
+        const char *titleMark = "";
+        // "drakengard2": the program's name, for the usage text and the log
+        // file (drakengard2.log).
+        const char *program = "";
+        // "DRAKENGARD2": what the environment variables start with
+        // (DRAKENGARD2_INSTALL_BASE, DRAKENGARD2_LAUNCHER, the tests' switches).
+        const char *environment = "";
+        // "v0.1.0", or whatever the build calls this tree.
+        const char *version = "";
+
+        // The disc the build was recompiled from. Only that one is installed:
+        // SYSTEM.CNF must boot `bootFile`, and the file must have this SHA-1.
+        const char *serial = "";   // "SLUS-21373"
+        const char *release = "";  // "USA", for "the US disc" in messages
+        const char *bootFile = ""; // "SLUS_213.73"
+        const char *bootSha1 = ""; // lowercase hex
+        double discGigabytes = 0;  // about how much space an install takes
+
+        // The accent, and the same lit up (a button under the pointer).
+        Colour accent{196, 30, 45}, accentBright{222, 50, 64};
+
+        // Adds the game's own lines to the settings menu (ps2x::addSettingRow,
+        // runtime/ps2_settings_menu.h), so that the launcher's Settings show
+        // the lines F2 shows in the game. Called once, with no runtime made.
+        void (*addSettingRows)() = nullptr;
+
+        // The picture behind the launcher and the setup: something of the
+        // game's own, made from the player's install in `gameFolder` (nothing
+        // of a game ships with its port). Any thread; false for none, and the
+        // window then has a plain background in the accent.
+        bool (*keyArt)(const std::filesystem::path &gameFolder, Picture *picture) = nullptr;
+
+        // Where the port's releases are, on GitHub: "owner/repository". The
+        // launcher looks there for a newer one and installs it in place
+        // (Windows). "" for a port that has none.
+        const char *repository = "";
+
+        // The settings file the port ships, as its text. It is written where
+        // a player has none, and it is what Restore Defaults goes back to, in
+        // the launcher and in the game's own settings menu.
+        const char *defaultSettings = "";
+
+        // What tools start a game from a source tree with; keep the two in step.
+        std::vector<EnvironmentDefault> environmentDefaults;
+
+        // The runtime's entry point.
+        int (*runtimeMain)(int argc, char *argv[]) = nullptr;
+    };
+
+    // The whole program: see the top of this file. `game` must outlive the call.
+    int run(int argc, char *argv[], const Game &game);
+
+    // For a game's keyArt: a frame of one of its movies. The movie is the
+    // PlayStation 2 kind (.PSS, MPEG-2 video in a program stream), alone in
+    // `file` or inside an archive of them, where it starts at `start`. The
+    // picture is the `frame`-th, counted from 0, of the first group of
+    // pictures that starts `skip` bytes into the movie or later (so that a
+    // frame far in is found without decoding the movie up to it), without
+    // the black bands above and below a wide picture. False where there is
+    // no such frame, and in a build without the movie decoder
+    // (PS2X_ENABLE_FFMPEG).
+    bool movieFrame(const std::filesystem::path &file, uint64_t start, uint64_t skip, int frame, Picture *picture);
+}
+
+#endif // PS2X_LAUNCHER_H

@@ -1,0 +1,364 @@
+// The program around the runtime: see ps2x_launcher.h. What is started, in
+// order: the setup while the game is not installed (ui/setup.cpp), else the
+// launcher unless the settings say not (ui/launcher.cpp), and then the game,
+// in a process of its own so that the runtime opens the first window of its
+// process, as it always has.
+#include "ps2x_launcher.h"
+#include "game.h"
+#include "install/install.h"
+#include "ui/ui.h"
+#include "runtime/ps2_settings.h"
+#include "runtime/ps2_settings_menu.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+#include <vector>
+
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <shellapi.h>
+#include <fcntl.h>
+#include <io.h>
+#else
+#include <unistd.h>
+#endif
+
+namespace ps2x::launcher
+{
+    namespace
+    {
+        const Game *g_game = nullptr;
+
+        // The arguments after the program's name, as UTF-8 whatever the code page.
+        std::vector<std::string> arguments(int argc, char *argv[])
+        {
+            std::vector<std::string> out;
+#if defined(_WIN32)
+            (void)argc;
+            (void)argv;
+            int count = 0;
+            if (wchar_t **wide = CommandLineToArgvW(GetCommandLineW(), &count))
+            {
+                for (int i = 1; i < count; ++i)
+                    out.push_back(utf8(fs::path(wide[i])));
+                LocalFree(wide);
+            }
+#else
+            for (int i = 1; i < argc; ++i)
+                out.emplace_back(argv[i]);
+#endif
+            return out;
+        }
+
+        // A variable given a value unless it has one: an empty one has none.
+        void setDefault(const char *name, const char *value)
+        {
+            if (const char *set = std::getenv(name); set && *set)
+                return;
+#if defined(_WIN32)
+            _putenv_s(name, value);
+#else
+            setenv(name, value, 1);
+#endif
+        }
+
+#if defined(_WIN32)
+        DWORD WINAPI flushOutput(LPVOID)
+        {
+            for (;;)
+            {
+                Sleep(200);
+                std::fflush(stdout);
+            }
+        }
+
+        // What is printed into a file is written out five times a second: a
+        // line at a time would be a write each, and under an antivirus's scan
+        // a slow one, on whichever thread printed it. Errors are not held
+        // back, so that the file ends where a crash did.
+        void flushNowAndThen()
+        {
+            if (const HANDLE thread = CreateThread(nullptr, 0, flushOutput, nullptr, 0, nullptr))
+                CloseHandle(thread);
+        }
+
+        // Make `handle` the process's standard output and error, as a
+        // parent's redirection would: the Win32 handles and the C runtime's
+        // descriptors 1 and 2, which the streams already use. (Not freopen:
+        // it moves the streams onto new descriptors and leaves 1 and 2
+        // without a handle.)
+        void outputTo(HANDLE handle)
+        {
+            SetStdHandle(STD_OUTPUT_HANDLE, handle);
+            SetStdHandle(STD_ERROR_HANDLE, handle);
+            // Started with no standard handles at all (a double click), the
+            // streams have no descriptor yet: give them one first.
+            FILE *ignored = nullptr;
+            if (_fileno(stdout) < 0)
+                freopen_s(&ignored, "NUL", "w", stdout);
+            if (_fileno(stderr) < 0)
+                freopen_s(&ignored, "NUL", "w", stderr);
+            const int fd = _open_osfhandle(reinterpret_cast<intptr_t>(handle), _O_TEXT | _O_APPEND);
+            if (fd < 0)
+                return;
+            _dup2(fd, 1);
+            _dup2(fd, 2);
+            if (_fileno(stdout) > 2)
+                _dup2(fd, _fileno(stdout));
+            if (_fileno(stderr) > 2)
+                _dup2(fd, _fileno(stderr));
+            if (fd > 2 && fd != _fileno(stdout) && fd != _fileno(stderr))
+                _close(fd);
+            std::setvbuf(stdout, nullptr, _IONBF, 0);
+            std::setvbuf(stderr, nullptr, _IONBF, 0);
+        }
+
+        std::wstring wide(const std::string &text)
+        {
+            std::wstring out(text.size() + 1u, L'\0');
+            out.resize(static_cast<size_t>(
+                std::max(0, MultiByteToWideChar(CP_UTF8, 0, text.c_str(), -1, out.data(), static_cast<int>(out.size())) - 1)));
+            return out;
+        }
+#endif
+
+        // The Windows build is a windowed program, so that a double click
+        // opens no console. What it prints goes where a parent redirects it
+        // (the logs of the tools, and the launcher's own for the game it
+        // starts), else to the console of the terminal that started it, else
+        // to <program>.log in `folder`, the run before it kept as
+        // <program>.prev.log.
+        void routeOutput(const fs::path &folder)
+        {
+#if defined(_WIN32)
+            const HANDLE current = GetStdHandle(STD_ERROR_HANDLE);
+            if (current != nullptr && current != INVALID_HANDLE_VALUE && GetFileType(current) != FILE_TYPE_UNKNOWN)
+            {
+                if (GetFileType(current) == FILE_TYPE_DISK)
+                    flushNowAndThen();
+                return;
+            }
+            if (AttachConsole(ATTACH_PARENT_PROCESS))
+            {
+                const HANDLE console = CreateFileW(L"CONOUT$", GENERIC_READ | GENERIC_WRITE,
+                                                   FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+                if (console != INVALID_HANDLE_VALUE)
+                    outputTo(console);
+                return;
+            }
+            std::error_code ec;
+            fs::create_directories(folder, ec);
+            const fs::path log = folder / (std::string(game().program) + ".log");
+            fs::rename(log, folder / (std::string(game().program) + ".prev.log"), ec);
+            // Append-only, so that the two streams never overwrite each other.
+            const HANDLE file = CreateFileW(log.c_str(), FILE_APPEND_DATA | SYNCHRONIZE,
+                                            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, CREATE_ALWAYS,
+                                            FILE_ATTRIBUTE_NORMAL, nullptr);
+            if (file == INVALID_HANDLE_VALUE)
+                return;
+            outputTo(file);
+            static char buffer[1u << 16];
+            std::setvbuf(stdout, buffer, _IOFBF, sizeof(buffer));
+            flushNowAndThen();
+#else
+            (void)folder;
+#endif
+        }
+
+        // The game in a process of its own (this program again, with --play),
+        // waited for: *code is what it returned. False if it could not be
+        // started.
+        bool playInOwnProcess(int *code)
+        {
+            const fs::path self = executablePath();
+            std::fflush(nullptr);
+#if defined(_WIN32)
+            std::wstring command = L"\"" + self.wstring() + L"\" --play";
+            STARTUPINFOW startup{};
+            startup.cb = sizeof(startup);
+            // What this process prints into a file or a pipe, the game prints
+            // into as well. A console is not handed down: the game finds the
+            // terminal's by itself (routeOutput), through this process.
+            startup.dwFlags = STARTF_USESTDHANDLES;
+            const HANDLE output = GetStdHandle(STD_OUTPUT_HANDLE), errors = GetStdHandle(STD_ERROR_HANDLE);
+            const auto handedDown = [](HANDLE handle) -> HANDLE
+            {
+                if (handle == nullptr || handle == INVALID_HANDLE_VALUE)
+                    return nullptr;
+                const DWORD type = GetFileType(handle);
+                if (type != FILE_TYPE_DISK && type != FILE_TYPE_PIPE)
+                    return nullptr;
+                return SetHandleInformation(handle, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT) ? handle : nullptr;
+            };
+            startup.hStdOutput = handedDown(output);
+            startup.hStdError = handedDown(errors);
+            PROCESS_INFORMATION process{};
+            if (!CreateProcessW(self.c_str(), command.data(), nullptr, nullptr, TRUE, 0, nullptr, nullptr, &startup,
+                                &process))
+                return false;
+            CloseHandle(process.hThread);
+            // This process only waits from here on: it gives its memory back.
+            SetProcessWorkingSetSize(GetCurrentProcess(), static_cast<SIZE_T>(-1), static_cast<SIZE_T>(-1));
+            WaitForSingleObject(process.hProcess, INFINITE);
+            DWORD returned = 0;
+            GetExitCodeProcess(process.hProcess, &returned);
+            CloseHandle(process.hProcess);
+            *code = static_cast<int>(returned);
+            return true;
+#else
+            const std::string path = self.string();
+            char play[] = "--play";
+            char *const arguments[] = {const_cast<char *>(path.c_str()), play, nullptr};
+            execv(path.c_str(), arguments); // in the place of this process: it returns only if it could not
+            (void)code;
+            return false;
+#endif
+        }
+
+        void noWindow(const fs::path &base)
+        {
+            const std::string text = std::string("Setup could not open its window.\n\n"
+                                                 "The game can be installed from a command prompt instead:\n\n") +
+                                     game().program + " --install <the disc's .iso, or the folder holding its files>\n\n"
+                                                      "It is installed in " +
+                                     utf8(base);
+#if defined(_WIN32)
+            MessageBoxW(nullptr, wide(text).c_str(), wide(productName()).c_str(), MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
+#endif
+            std::fprintf(stderr, "%s\n", text.c_str());
+        }
+
+        int usage()
+        {
+            const char *program = game().program;
+            const int pad = static_cast<int>(std::strlen(program));
+            std::printf("usage: %s                      start the game: the setup first if it is not installed,\n"
+                        "       %*s                      else the launcher\n"
+                        "       %s --play               start the game at once, without the launcher\n"
+                        "       %s --launcher           open the launcher\n"
+                        "       %s --setup              open the setup\n"
+                        "       %s --install <disc>     install from an .iso or the folder holding the disc's files\n"
+                        "       %s <guest executable>   run the runtime on that file\n",
+                        program, pad, "", program, program, program, program, program);
+            return 1;
+        }
+
+        // The settings file the port ships, put where a player's is missing.
+        void writeMissingSettings()
+        {
+            std::error_code ec;
+            const char *named = std::getenv("PS2X_SETTINGS");
+            if ((named && *named) || !*game().defaultSettings || fs::exists("settings.ini", ec))
+                return;
+            if (FILE *out = std::fopen("settings.ini", "wb"))
+            {
+                std::fwrite(game().defaultSettings, 1, std::strlen(game().defaultSettings), out);
+                std::fclose(out);
+            }
+        }
+
+        // Is the launcher to open at this start: [launcher] show is not off
+        // (<ENVIRONMENT>_LAUNCHER wins over the file), or the player holds
+        // Shift.
+        bool launcherWanted()
+        {
+#if defined(_WIN32)
+            if ((GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0)
+                return true;
+#endif
+            return ps2x::settingOn(environmentName("LAUNCHER").c_str(), "launcher.show", true);
+        }
+    }
+
+    const Game &game()
+    {
+        return *g_game;
+    }
+
+    std::string productName()
+    {
+        return std::string(game().name) + " Recompiled";
+    }
+
+    std::string environmentName(const char *name)
+    {
+        return std::string(game().environment) + "_" + name;
+    }
+
+    const char *environment(const char *name)
+    {
+        const char *value = std::getenv(environmentName(name).c_str());
+        return value && *value ? value : nullptr;
+    }
+
+    int run(int argc, char *argv[], const Game &described)
+    {
+        g_game = &described;
+        const fs::path base = installBase();
+        routeOutput(base);
+        ps2x::setSettingDefaults(described.defaultSettings);
+
+        const std::vector<std::string> args = arguments(argc, argv);
+        const std::string first = args.empty() ? std::string() : args[0];
+        if (first == "--help" || first == "-h")
+            return usage();
+        if (first == "--install")
+            return args.size() == 2 ? installCli(base, pathFromUtf8(args[1])) : usage();
+        const bool ours = first == "--play" || first == "--launcher" || first == "--setup";
+        if (ours && args.size() != 1)
+            return usage();
+        if (!args.empty() && !ours)
+            return described.runtimeMain(argc, argv); // a guest executable: the runtime as it is
+
+        // settings.ini, the memory cards and the guest executable are found from here.
+        std::error_code ec;
+        fs::create_directories(base, ec);
+        fs::current_path(base, ec);
+        if (ec)
+        {
+            std::fprintf(stderr, "cannot enter %s: %s\n", utf8(base).c_str(), ec.message().c_str());
+            return 1;
+        }
+        writeMissingSettings();
+
+        const bool ready = installed(base).ready();
+        const bool setup = first == "--setup" || !ready;
+        if (setup || first == "--launcher" || (first != "--play" && launcherWanted()))
+        {
+            if (described.addSettingRows)
+                described.addSettingRows(); // the launcher's Settings show them
+            const int result = runFrontEnd(base, setup ? FirstPage::Setup : FirstPage::Launcher);
+            if (result < 0 && !ready)
+            {
+                noWindow(base);
+                return 1;
+            }
+            if (result == kQuit)
+                return 0;
+            if (result == kPlay)
+            {
+                int code = 0;
+                if (playInOwnProcess(&code))
+                    return code;
+                std::fprintf(stderr, "the game could not be started in a process of its own; starting it in this one\n");
+            }
+            // No window could be opened (or no process started): the game starts here, as it would without a launcher.
+        }
+
+        for (const EnvironmentDefault &variable : described.environmentDefaults)
+            setDefault(variable.name, variable.value);
+        setDefault("PS2X_WINDOW_TITLE", described.name); // the game's window is the game's, not the runtime's
+        std::string boot = bootPath();
+        char *runtimeArguments[] = {argv[0], boot.data(), nullptr};
+        return described.runtimeMain(2, runtimeArguments);
+    }
+}

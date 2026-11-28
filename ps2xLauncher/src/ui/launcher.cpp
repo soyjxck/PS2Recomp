@@ -1,0 +1,994 @@
+// The launcher: what the player sees at each start once the game is
+// installed. The title and a menu on the left - Play, Settings, Quit - over a
+// picture of the game's own, and each section opens as a panel over it:
+//
+//   Settings  the settings file: the lines of the game's own settings menu
+//             (runtime/ps2_settings_menu.h; one list for both), a page of the
+//             launcher's own, and the keyboard's keys. A change is saved at
+//             once, the file's comments and other lines kept.
+//   Update    where the port has releases: a newer one the launcher found on
+//             GitHub as it opened (update/update.h), offered by a line in the
+//             footer: its notes, and Install Update, which replaces the
+//             program's files and starts the new one
+//
+// Game Files, in the footer, is the setup (ui/setup.cpp). The look - Inter,
+// the colours, the picture, the widgets - is the setup's too (ui/look.h).
+// Keyboard, mouse and controller all work.
+//
+// Tests: <ENVIRONMENT>_LAUNCHER_OPEN=settings[:<n>]|update opens a panel at
+// start (n: the settings page, from 0); <ENVIRONMENT>_LAUNCHER_GRAB=<prefix>
+// saves the window as <prefix>_0.png once it has settled;
+// <ENVIRONMENT>_LAUNCHER_AUTO=quit then closes it, =play presses Play, =update
+// installs the release the check finds and starts it, or closes on a failure;
+// <ENVIRONMENT>_LAUNCHER_KEYS='Down,Down,Space,...' presses those keys, one
+// every 12 frames.
+#include "ui/pages.h"
+#include "ui/window.h"
+#include "game.h"
+#include "install/install.h"
+#include "runtime/ps2_input_bindings.h"
+#include "runtime/ps2_settings.h"
+#include "runtime/ps2_settings_menu.h"
+#include "runtime/ps2_settings_store.h"
+
+#include "imgui_internal.h" // SetKeyOwner
+
+#if defined(PS2X_LAUNCHER_UPDATES)
+#include "update/update.h"
+#endif
+
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <map>
+#include <memory>
+
+namespace ps2x::launcher
+{
+    namespace
+    {
+        using namespace look;
+
+        const char kSeparator[] = " \xC2\xB7 "; // " · ", between the parts of a line
+        const char kSystemPage[] = "System";    // the launcher's own page of settings
+        const float kPanelSlide = 0.25f;        // seconds a panel takes to come in
+
+        std::string joined(const std::vector<std::string> &parts)
+        {
+            std::string text;
+            for (const std::string &part : parts)
+                text += (text.empty() ? "" : kSeparator) + part;
+            return text;
+        }
+
+        std::string trimmed(const std::string &text)
+        {
+            return ps2x::settings_detail::trimmed(text);
+        }
+
+        // "space, x" as its words.
+        std::vector<std::string> keyWords(const std::string &bound)
+        {
+            std::vector<std::string> words;
+            for (size_t at = 0; at <= bound.size();)
+            {
+                const size_t comma = std::min(bound.find(',', at), bound.size());
+                const std::string word = trimmed(bound.substr(at, comma - at));
+                if (!word.empty() && word != "none")
+                    words.push_back(word);
+                at = comma + 1;
+            }
+            return words;
+        }
+
+#if defined(PS2X_LAUNCHER_UPDATES)
+        // A release's notes (GitHub Markdown) as the Update panel shows them:
+        // one entry per paragraph, heading or list item; the emphasis and the
+        // links' addresses left out.
+        struct NoteLine
+        {
+            std::string text;
+            bool heading = false, item = false;
+        };
+
+        std::vector<NoteLine> noteLines(const std::string &markdown)
+        {
+            std::vector<NoteLine> lines;
+            for (size_t at = 0; at < markdown.size();)
+            {
+                const size_t end = std::min(markdown.find('\n', at), markdown.size());
+                std::string line = trimmed(markdown.substr(at, end - at));
+                at = end + 1;
+                if (line.empty())
+                    continue;
+                NoteLine note;
+                if (line.compare(0, 2, "- ") == 0 || line.compare(0, 2, "* ") == 0)
+                {
+                    note.item = true;
+                    line.erase(0, 2);
+                }
+                else if (line[0] == '#')
+                {
+                    note.heading = true;
+                    line.erase(0, std::min(line.size(), line.find_first_not_of("# ")));
+                }
+                else if (line.size() > 4 && line.compare(0, 2, "**") == 0 && line.find("**", 2) == line.size() - 2)
+                    note.heading = true; // a paragraph that is all bold: the notes' section headings
+                for (size_t i = 0; i < line.size(); ++i)
+                {
+                    if (line[i] == '[') // [text](address): the text
+                    {
+                        const size_t middle = line.find("](", i);
+                        const size_t close = middle == std::string::npos ? middle : line.find(')', middle);
+                        if (close != std::string::npos)
+                        {
+                            note.text += line.substr(i + 1, middle - i - 1);
+                            i = close;
+                            continue;
+                        }
+                    }
+                    if (line[i] == '*' && i + 1 < line.size() && line[i + 1] == '*') // **bold**
+                    {
+                        ++i;
+                        continue;
+                    }
+                    if (line[i] != '`')
+                        note.text += line[i];
+                }
+                lines.push_back(note);
+            }
+            return lines;
+        }
+#endif
+
+        enum class Panel { None, Settings, Update };
+
+        struct Launcher : Page
+        {
+            Shared &shared;
+            const fs::path base;
+
+            // the panel open, and the keyboard's or a pad's way in and out of it
+            Panel panel = Panel::None;
+            double panelAt = kLongAgo;
+            bool focusPanel = false;     // opened by them: its first item takes the focus
+            Panel refocus = Panel::None; // closed by them: its menu entry takes the focus
+
+            // the settings
+            std::vector<ps2x::SettingRow> rows;        // the game's menu's, then the launcher's own
+            std::vector<std::string> pages;            // in the order their first lines are
+            std::map<std::string, std::string> values; // what the file has, by "section.key"
+            int page = 0, shownPage = -1;
+            const Ps2xInputBinding *bindings = nullptr;
+            size_t bindingCount = 0;
+            int capture = -1, captureFrames = 0; // a key binding being set
+            bool captureAdds = false;            // the key is added to the binding's, not put in their place
+
+#if defined(PS2X_LAUNCHER_UPDATES)
+            UpdateTarget target;
+            fs::path programDir;           // the program's own folder: what an update replaces
+            UpdateCheck check;
+            std::unique_ptr<UpdateJob> job; // made again for each try
+            bool updateFound = false;
+            std::vector<NoteLine> updateNotes;
+#endif
+
+            // tests (the top of this file)
+            struct
+            {
+                std::string grab;
+                bool quit = false, play = false, update = false;
+                std::vector<ImGuiKey> keys;
+                size_t nextKey = 0;
+            } tests;
+
+            explicit Launcher(Shared &window) : shared(window), base(window.base)
+            {
+                F = shared.fonts;
+                rows = ps2x::settingRows();
+                addOwnRows();
+                for (const ps2x::SettingRow &row : rows)
+                {
+                    if (std::find(pages.begin(), pages.end(), row.page) == pages.end())
+                        pages.push_back(row.page);
+                    if (const char *value = ps2x::setting(nullptr, row.key.c_str()))
+                        values[row.key] = value;
+                }
+                bindings = ps2xInputBindings(&bindingCount);
+                for (size_t i = 0; i < bindingCount; ++i)
+                    if (const char *value = ps2x::setting(nullptr, bindingKey(i).c_str()))
+                        values[bindingKey(i)] = value;
+                startUpdates();
+                readTestEnvironment();
+            }
+
+            // ---- the settings file ---------------------------------------
+
+            // The lines only the launcher has.
+            void addOwnRows()
+            {
+                ps2x::SettingRow show;
+                show.page = kSystemPage;
+                show.key = "launcher.show";
+                show.label = "Launcher at Start";
+#if defined(_WIN32)
+                show.description = "Open this each time the game is started. Off, hold Shift while starting it to open "
+                                   "this anyway.";
+#else
+                show.description = "Open this each time the game is started. Off, start the game with --launcher to "
+                                   "open this anyway.";
+#endif
+                show.choices = {{"on", "On"}, {"off", "Off"}};
+                rows.push_back(std::move(show));
+#if defined(PS2X_LAUNCHER_UPDATES)
+                if (updatesSupported() && *game().repository)
+                {
+                    ps2x::SettingRow updates;
+                    updates.page = kSystemPage;
+                    updates.key = "launcher.updates";
+                    updates.label = "Check for Updates";
+                    updates.description = "Ask GitHub for a newer release when this opens; Update, at the bottom, "
+                                          "installs it.";
+                    updates.choices = {{"on", "On"}, {"off", "Off"}};
+                    rows.push_back(std::move(updates));
+                }
+#endif
+            }
+
+            // The keys written to the file; the toast says `said`, or that it failed.
+            void save(const std::vector<std::pair<std::string, std::string>> &changes, const std::string &said = "Saved")
+            {
+                for (const auto &[key, value] : changes)
+                {
+                    values[key] = value;
+                    ps2x::setSetting(key.c_str(), value.c_str());
+                }
+                say(ps2x::saveSettings() ? said : std::string("Could not save ") + ps2x::settingsPath());
+            }
+
+            // The choice a row is on; -1 for a value that is none of them (*other).
+            int current(const ps2x::SettingRow &row, std::string *other = nullptr) const
+            {
+                const auto found = values.find(row.key);
+                if (found == values.end() || found->second.empty())
+                    return static_cast<int>(std::min(row.otherwise, row.choices.size() - 1u));
+                const int choice = ps2x::settingChoice(row, found->second);
+                if (choice < 0 && other)
+                    *other = found->second;
+                return choice;
+            }
+
+            std::string valueText(const char *key) const
+            {
+                for (const ps2x::SettingRow &row : rows)
+                    if (row.key == key)
+                    {
+                        std::string other;
+                        const int choice = current(row, &other);
+                        std::string text = choice >= 0 ? row.choices[static_cast<size_t>(choice)].text : other;
+                        const size_t bracket = text.find(" (");
+                        if (bracket != std::string::npos)
+                            text.resize(bracket);
+                        return text;
+                    }
+                return {};
+            }
+
+            std::string bindingKey(size_t i) const { return std::string("input.") + bindings[i].key; }
+
+            std::string bindingValue(size_t i) const
+            {
+                const auto found = values.find(bindingKey(i));
+                return found == values.end() ? bindings[i].otherwise : found->second;
+            }
+
+            // ---- the title's side: the menu, the footer ------------------
+
+            bool working() const
+            {
+#if defined(PS2X_LAUNCHER_UPDATES)
+                return job && job->running();
+#else
+                return false;
+#endif
+            }
+
+            float panelIn() const
+            {
+                return panel == Panel::None ? 0.0f : easeOut(static_cast<float>(now - panelAt) / kPanelSlide);
+            }
+
+            void openPanel(Panel which)
+            {
+                panel = which;
+                panelAt = now;
+                focusPanel = ImGui::GetIO().NavVisible;
+            }
+
+            void takeFocus()
+            {
+                if (!focusPanel)
+                    return;
+                ImGui::SetKeyboardFocusHere();
+                focusPanel = false;
+            }
+
+            std::string settingsSummary() const
+            {
+                std::vector<std::string> parts;
+                for (const char *key : {"display.resolution", "display.aspect", "display.fullscreen"})
+                    if (const std::string text = valueText(key); !text.empty())
+                        parts.push_back(text);
+                return joined(parts);
+            }
+
+            // the accent bar of a menu entry, grown in from the middle by `a`
+            void entryBar(ImDrawList *draw, float x, float middle, float height, float a)
+            {
+                const float bar = height * 0.8f * a;
+                if (a > 0.01f)
+                    draw->AddRectFilled(ImVec2(x - px(14), middle - bar / 2), ImVec2(x - px(11), middle + bar / 2), accent);
+            }
+
+            // Play, the menu's big first entry, with its mark
+            bool playItem(float y, bool enabled)
+            {
+                ImDrawList *draw = ImGui::GetWindowDrawList();
+                const float x = px(72), height = px(64);
+                ImGui::SetCursorScreenPos(ImVec2(x - px(20), y));
+                ImGui::BeginDisabled(!enabled);
+                const bool pressed = hit("##play", ImVec2(px(420), height)) && cooldown == 0;
+                const bool hot = enabled && hotItem();
+                ImGui::EndDisabled();
+                float &a = animOf(ImGui::GetItemID());
+                approach(a, hot ? 1.0f : 0.0f, 16.0f);
+                const ImVec2 size = textSize(F.display, 34, "Play");
+                const float textX = x + px(12) * a, textY = y + (height - size.y) / 2, middle = textY + size.y / 2;
+                entryBar(draw, x, middle, size.y, a);
+                const float r = px(9);
+                const ImVec2 centre(textX + r * 0.6f, middle);
+                draw->AddTriangleFilled(ImVec2(centre.x - r * 0.55f, centre.y - r), ImVec2(centre.x - r * 0.55f, centre.y + r),
+                                        ImVec2(centre.x + r, centre.y), mix(accent, accentBright, a));
+                draw->AddText(F.display, px(34), ImVec2(textX + px(28), textY),
+                              enabled ? mix(kText, IM_COL32(255, 255, 255, 255), a) : alpha(kText, 0.3f), "Play");
+                return pressed && enabled;
+            }
+
+            // one of the other entries, with a line under it (`sub`); true when chosen
+            bool menuItem(const char *id, const char *name, const char *sub, float y, bool active, bool enabled)
+            {
+                ImDrawList *draw = ImGui::GetWindowDrawList();
+                const float x = px(72), height = px(52);
+                ImGui::SetCursorScreenPos(ImVec2(x - px(20), y));
+                ImGui::BeginDisabled(!enabled);
+                const bool pressed = hit(id, ImVec2(px(420), height)) && cooldown == 0;
+                const bool hot = enabled && hotItem();
+                ImGui::EndDisabled();
+                float &a = animOf(ImGui::GetItemID());
+                approach(a, hot || active ? 1.0f : 0.0f, 16.0f);
+                const ImVec2 size = textSize(F.medium, 22, name);
+                const float textX = x + px(12) * a, textY = y + (sub ? px(4) : (height - size.y) / 2);
+                entryBar(draw, x, textY + size.y / 2, size.y, a);
+                draw->AddText(F.medium, px(22), ImVec2(textX, textY),
+                              enabled ? mix(alpha(kText, 0.72f), kText, a) : alpha(kText, 0.3f), name);
+                if (sub && *sub)
+                    draw->AddText(F.regular, px(13), ImVec2(textX, textY + size.y + px(1)), alpha(kDim, 0.65f + 0.35f * a),
+                                  sub);
+                return pressed && enabled;
+            }
+
+            int menu()
+            {
+                float y = H * 0.36f;
+                int result = kGoOn;
+                if (playItem(y, !working()))
+                    result = kPlay;
+                // Enter, or a pad's confirm button, plays straight away when
+                // nothing shows the focus yet (ImGui's first press only shows it)
+                if (!ImGui::GetIO().NavVisible && panel == Panel::None && !working() && capture < 0 && cooldown == 0 &&
+                    confirmPressed())
+                    result = kPlay;
+                y += px(84);
+                if (refocus == Panel::Settings)
+                {
+                    ImGui::SetKeyboardFocusHere();
+                    refocus = Panel::None;
+                }
+                if (menuItem("##settings", "Settings", settingsSummary().c_str(), y, panel == Panel::Settings, true))
+                {
+                    if (panel != Panel::Settings)
+                        openPanel(Panel::Settings);
+                    else if (!working()) // its own entry again: closed
+                        panel = Panel::None;
+                }
+                y += px(62);
+                if (menuItem("##quit", "Quit", nullptr, y, false, !working()))
+                    result = kQuit;
+                return result;
+            }
+
+            // a word of the footer that is pressed like a link; true when it is
+            bool footerLink(const char *id, const char *text, float x, float y, ImU32 colour, bool enabled, float *width)
+            {
+                ImDrawList *draw = ImGui::GetWindowDrawList();
+                const ImVec2 size = textSize(F.semibold, 13, text);
+                ImGui::SetCursorScreenPos(ImVec2(x - px(6), y - px(4)));
+                ImGui::BeginDisabled(!enabled);
+                const bool pressed = hit(id, ImVec2(size.x + px(12), size.y + px(8)));
+                const bool hot = enabled && hotItem();
+                ImGui::EndDisabled();
+                draw->AddText(F.semibold, px(13), ImVec2(x, y), !enabled ? alpha(kDim, 0.4f) : hot ? kText : colour, text);
+                if (hot)
+                    draw->AddLine(ImVec2(x, y + size.y + px(1)), ImVec2(x + size.x, y + size.y + px(1)), accent, px(1.5f));
+                *width = size.x;
+                return pressed && cooldown == 0 && enabled;
+            }
+
+            int footer()
+            {
+                ImDrawList *draw = ImGui::GetWindowDrawList();
+                const float y = H - px(52);
+                const std::string version = std::string("Version ") + game().version;
+                draw->AddText(F.regular, px(13), ImVec2(px(72), y), alpha(kDim, 0.8f), version.c_str());
+                float x = px(72) + textSize(F.regular, 13, version.c_str()).x + px(26), width = 0;
+#if defined(PS2X_LAUNCHER_UPDATES)
+                if (updateFound) // a newer release: its Update panel
+                {
+                    draw->AddCircleFilled(ImVec2(x + px(3), y + textSize(F.semibold, 13, "U").y / 2), px(3.5f), accentBright);
+                    if (footerLink("##update", ("Update to " + check.release.label).c_str(), x + px(14), y, accentBright, true,
+                                   &width))
+                        openPanel(Panel::Update);
+                    x += width + px(14) + px(26);
+                }
+#endif
+                // Game Files: the setup, for the disc
+                return footerLink("##gamefiles", "Game Files", x, y, alpha(kDim, 0.9f), !working(), &width) ? kOtherPage
+                                                                                                         : kGoOn;
+            }
+
+            // ---- the Settings panel --------------------------------------
+
+            // Left or Right for the focused row `id`: -1, 1, or 0 for
+            // neither. The row owns the keys meanwhile, so ImGui's navigation
+            // (which reads only keys nobody owns) does not move the focus away.
+            int stepDirection(ImGuiID id)
+            {
+                static const ImGuiKey less[] = {ImGuiKey_LeftArrow, ImGuiKey_GamepadDpadLeft, ImGuiKey_GamepadLStickLeft};
+                static const ImGuiKey more[] = {ImGuiKey_RightArrow, ImGuiKey_GamepadDpadRight, ImGuiKey_GamepadLStickRight};
+                for (const ImGuiKey key : less)
+                    ImGui::SetKeyOwner(key, id);
+                for (const ImGuiKey key : more)
+                    ImGui::SetKeyOwner(key, id);
+                for (const ImGuiKey key : less)
+                    if (ImGui::IsKeyPressed(key, ImGuiInputFlags_Repeat, id))
+                        return -1;
+                for (const ImGuiKey key : more)
+                    if (ImGui::IsKeyPressed(key, ImGuiInputFlags_Repeat, id))
+                        return 1;
+                return 0;
+            }
+
+            void settingRow(const ps2x::SettingRow &row)
+            {
+                ImGui::PushID(row.key.c_str());
+                ImDrawList *draw = ImGui::GetWindowDrawList();
+                const float width = ImGui::GetContentRegionAvail().x;
+                const float boxWidth = px(250); // the value's box, at the right
+                const ImVec2 at = ImGui::GetCursorScreenPos();
+                const float boxX = at.x + width - boxWidth - px(10), wordsWidth = boxX - at.x - px(34);
+                const ImVec2 words = textSize(F.regular, 13, row.description.c_str(), wordsWidth);
+                const float height = std::max(px(62), px(33) + words.y + px(13));
+                hit("##row", ImVec2(width, height));
+                const bool hot = hotItem();
+                float &a = animOf(ImGui::GetItemID());
+                approach(a, hot ? 1.0f : 0.0f);
+                int direction = 0;
+                if (ImGui::IsItemClicked() && cooldown == 0) // the left arrow steps back, anywhere else on
+                {
+                    const float mouse = ImGui::GetIO().MousePos.x;
+                    direction = mouse >= boxX && mouse < boxX + px(40) ? -1 : 1;
+                }
+                if (!direction && ImGui::IsItemFocused() && cooldown == 0)
+                {
+                    direction = stepDirection(ImGui::GetItemID());
+                    if (!direction && ImGui::IsItemActivated() && !ImGui::IsMouseClicked(0))
+                        direction = 1; // Enter, Space, a pad's confirm
+                }
+                draw->AddRectFilled(at, at + ImVec2(width, height), IM_COL32(255, 255, 255, static_cast<int>(10 * a)), px(10));
+                draw->AddText(F.semibold, px(15), ImVec2(at.x + px(14), at.y + px(11)), kText, row.label.c_str());
+                draw->AddText(F.regular, px(13), ImVec2(at.x + px(14), at.y + px(33)), kDim, row.description.c_str(), nullptr,
+                              wordsWidth);
+                // the value between two arrows
+                std::string other;
+                const int chosen = current(row, &other);
+                const std::string value =
+                    chosen >= 0 ? row.choices[static_cast<size_t>(chosen)].text : "Custom (" + other + ")";
+                const float middle = at.y + height / 2;
+                const ImVec2 box0(boxX, middle - px(17)), box1(boxX + boxWidth, middle + px(17));
+                draw->AddRectFilled(box0, box1, IM_COL32(255, 255, 255, static_cast<int>(12 + 10 * a)), px(9));
+                const ImVec2 valueSize = textSize(F.medium, 15, value.c_str());
+                draw->AddText(F.medium, px(15), ImVec2(boxX + (boxWidth - valueSize.x) / 2, middle - valueSize.y / 2), kText,
+                              value.c_str());
+                const auto chevron = [&](float x, float towards) // pointing the way it steps
+                {
+                    const float r = px(4.5f);
+                    const ImVec2 points[3] = {ImVec2(x - r * 0.5f * towards, middle - r), ImVec2(x + r * 0.5f * towards, middle),
+                                              ImVec2(x - r * 0.5f * towards, middle + r)};
+                    draw->AddPolyline(points, 3, alpha(kText, 0.45f + 0.5f * a), 0, px(1.8f));
+                };
+                chevron(boxX + px(20), -1.0f);
+                chevron(boxX + boxWidth - px(20), 1.0f);
+                // the dots: where the value is among the choices
+                const int count = static_cast<int>(row.choices.size());
+                if (count > 1 && count <= 12)
+                {
+                    const float gap = px(7), first = boxX + boxWidth / 2 - static_cast<float>(count - 1) * gap / 2;
+                    for (int i = 0; i < count; ++i)
+                        draw->AddCircleFilled(ImVec2(first + gap * static_cast<float>(i), box1.y + px(6)), px(1.6f),
+                                              i == chosen ? accentBright : IM_COL32(255, 255, 255, 40));
+                }
+                if (direction && count > 1)
+                {
+                    const int next = chosen < 0 ? (direction > 0 ? 0 : count - 1) : (chosen + direction + count) % count;
+                    save({{row.key, row.choices[static_cast<size_t>(next)].value}});
+                }
+                ImGui::PopID();
+            }
+
+            // a key's word as a cap; the x after it comes back
+            float keyCap(ImDrawList *draw, float x, float top, float height, const std::string &word)
+            {
+                const ImVec2 size = textSize(F.semibold, 13, word.c_str());
+                const ImVec2 from(x, top + height / 2 - px(13)), to(x + size.x + px(20), top + height / 2 + px(13));
+                draw->AddRectFilled(from, to, IM_COL32(255, 255, 255, 22), px(6));
+                draw->AddRect(from, to, IM_COL32(255, 255, 255, 30), px(6));
+                draw->AddText(F.semibold, px(13), ImVec2(x + px(10), top + (height - size.y) / 2), kText, word.c_str());
+                return to.x + px(8);
+            }
+
+            void startCapture(int binding, bool adds)
+            {
+                capture = binding;
+                captureAdds = adds;
+                captureFrames = 0;
+                // the keys go to the binding, not to moving about
+                ImGui::GetIO().ConfigFlags &= ~(ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad);
+            }
+
+            void bindingRow(int i)
+            {
+                const float kSideWidth = 64, kGap = 6; // Add and Reset at the row's end, and the gap before each
+                const Ps2xInputBinding &binding = bindings[i];
+                const std::string key = bindingKey(static_cast<size_t>(i));
+                ImGui::PushID(binding.key);
+                ImDrawList *draw = ImGui::GetWindowDrawList();
+                const float width = ImGui::GetContentRegionAvail().x - px(2 * (kSideWidth + kGap)), height = px(44);
+                const ImVec2 at = ImGui::GetCursorScreenPos();
+                const bool pressed = hit("##bind", ImVec2(width, height));
+                const bool hot = hotItem();
+                float &a = animOf(ImGui::GetItemID());
+                approach(a, hot || capture == i ? 1.0f : 0.0f);
+                if (pressed && cooldown == 0 && capture < 0)
+                    startCapture(i, false); // the next key pressed is the binding (pollCapture)
+                draw->AddRectFilled(at, at + ImVec2(width, height), IM_COL32(255, 255, 255, static_cast<int>(9 * a)), px(9));
+                if (capture == i)
+                    draw->AddRect(at, at + ImVec2(width, height), alpha(accentBright, 0.9f), px(9), 0, px(1.5f));
+                const ImVec2 nameSize = textSize(F.medium, 14, binding.label);
+                draw->AddText(F.medium, px(14), ImVec2(at.x + px(14), at.y + (height - nameSize.y) / 2), kText, binding.label);
+                // the keys, as caps
+                float x = at.x + px(190);
+                const std::vector<std::string> words = keyWords(bindingValue(static_cast<size_t>(i)));
+                if (capture != i || captureAdds)
+                    for (const std::string &word : words)
+                    {
+                        const char *name = ps2xInputWordName(word.c_str());
+                        x = keyCap(draw, x, at.y, height, *name ? name : word);
+                    }
+                if (capture == i)
+                {
+                    const char *ask = "Press a key or a mouse button  \xC2\xB7  Esc cancels";
+                    const ImVec2 askSize = textSize(F.medium, 13, ask);
+                    draw->AddText(F.medium, px(13), ImVec2(x, at.y + (height - askSize.y) / 2), accentBright, ask);
+                }
+                else if (words.empty())
+                    draw->AddText(F.regular, px(13), ImVec2(x, at.y + (height - nameSize.y) / 2), kFaint, "Not set");
+
+                // at the row's end: Add, for one more key; Reset, when it is not as it was at first
+                const auto side = [&](const char *id, const char *text, bool enabled)
+                {
+                    ImGui::SameLine(0, px(kGap));
+                    const ImVec2 sideAt = ImGui::GetCursorScreenPos();
+                    ImGui::BeginDisabled(!enabled);
+                    const bool sidePressed = hit(id, ImVec2(px(kSideWidth), height));
+                    const bool sideHot = hotItem();
+                    ImGui::EndDisabled();
+                    if (enabled)
+                    {
+                        const ImVec2 size = textSize(F.semibold, 13, text);
+                        draw->AddText(F.semibold, px(13),
+                                      ImVec2(sideAt.x + (px(kSideWidth) - size.x) / 2, sideAt.y + (height - size.y) / 2),
+                                      sideHot ? kText : kDim, text);
+                    }
+                    return sidePressed && enabled && cooldown == 0;
+                };
+                if (side("##add", "Add", capture < 0 && !words.empty()))
+                    startCapture(i, true);
+                if (side("##reset", "Reset", capture < 0 && values.count(key) != 0 &&
+                                                 keyWords(values.at(key)) != keyWords(binding.otherwise)))
+                    save({{key, binding.otherwise}}, std::string(binding.label) + " reset");
+                ImGui::PopID();
+            }
+
+            // the key binding being set: the first key or button pressed
+            void pollCapture()
+            {
+                if (capture < 0)
+                    return;
+                if (++captureFrames < 3)
+                    return; // not the click or key that started it
+                const bool stop = backPressed();
+                const int key = stop ? 0 : keyPressedNow();
+                if (key != 0)
+                {
+                    const size_t i = static_cast<size_t>(capture);
+                    const std::string word = ps2xInputKeyWord(key);
+                    std::vector<std::string> words = captureAdds ? keyWords(bindingValue(i)) : std::vector<std::string>();
+                    if (std::find(words.begin(), words.end(), word) == words.end())
+                        words.push_back(word);
+                    std::string bound;
+                    for (const std::string &each : words)
+                        bound += (bound.empty() ? "" : ", ") + each;
+                    save({{bindingKey(i), bound}}, std::string(bindings[i].label) + ": " + ps2xInputWordName(word.c_str()));
+                }
+                if (key != 0 || stop)
+                {
+                    capture = -1;
+                    cooldown = 6; // the key that ended it does not also press what is under it
+                    ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
+                }
+            }
+
+            void settingsPanel(ImVec2 body, ImVec2 size)
+            {
+                ImDrawList *draw = ImGui::GetWindowDrawList();
+                const int pageCount = static_cast<int>(pages.size());
+                // the pages' tabs: L1 / R1 move between them too
+                if (capture < 0 && pageCount > 0)
+                {
+                    if (ImGui::IsKeyPressed(ImGuiKey_GamepadL1))
+                        page = (page + pageCount - 1) % pageCount;
+                    if (ImGui::IsKeyPressed(ImGuiKey_GamepadR1))
+                        page = (page + 1) % pageCount;
+                }
+                float x = body.x;
+                for (int i = 0; i < pageCount; ++i)
+                {
+                    const char *name = pages[static_cast<size_t>(i)].c_str();
+                    const ImVec2 nameSize = textSize(F.semibold, 14, name);
+                    const ImVec2 at(x, body.y), tab(nameSize.x + px(32), px(36));
+                    ImGui::SetCursorScreenPos(at);
+                    ImGui::PushID(i);
+                    if (hit("##tab", tab) && cooldown == 0 && capture < 0)
+                        page = i;
+                    const bool hot = hotItem();
+                    ImGui::PopID();
+                    if (i == page)
+                        draw->AddRectFilled(at, at + tab, IM_COL32(255, 255, 255, 30), px(18));
+                    else if (hot)
+                        draw->AddRectFilled(at, at + tab, IM_COL32(255, 255, 255, 12), px(18));
+                    draw->AddText(F.semibold, px(14), ImVec2(at.x + px(16), at.y + (tab.y - nameSize.y) / 2),
+                                  i == page ? kText : kDim, name);
+                    x += tab.x + px(6);
+                }
+                const float top = px(52);
+                ImGui::SetCursorScreenPos(ImVec2(body.x, body.y + top));
+                if (shownPage != page) // a page opens at its top
+                    ImGui::SetNextWindowScroll(ImVec2(0, 0));
+                shownPage = page;
+                ImGui::BeginChild("##settings", ImVec2(size.x, size.y - top), ImGuiChildFlags_NavFlattened,
+                                  ImGuiWindowFlags_NoBackground);
+                const std::string &pageName = pages[static_cast<size_t>(page)];
+                const bool controls = pageName == "Controls";
+                takeFocus();
+                std::vector<const ps2x::SettingRow *> list;
+                for (const ps2x::SettingRow &row : rows)
+                    if (row.page == pageName && row.choices.size() > 1)
+                        list.push_back(&row);
+                for (const ps2x::SettingRow *row : list)
+                    settingRow(*row);
+                if (controls)
+                {
+                    ImGui::Dummy(ImVec2(0, px(14)));
+                    label(F.semibold, 13, kDim, "KEYBOARD AND MOUSE");
+                    para(F.regular, 13, kFaint,
+                         "Click a row, then press the key or mouse button for it; Add gives it one more. The keys stand "
+                         "for the PlayStation 2 pad's buttons, so the game's own button settings still apply. A "
+                         "controller needs no setting.");
+                    ImGui::Dummy(ImVec2(0, px(6)));
+                    for (int i = 0; i < static_cast<int>(bindingCount); ++i)
+                        bindingRow(i);
+                }
+                ImGui::Dummy(ImVec2(0, px(14)));
+                if (button("Restore Defaults", 0, ButtonKind::Quiet, capture < 0))
+                {
+                    std::vector<std::pair<std::string, std::string>> defaults;
+                    for (const ps2x::SettingRow *row : list)
+                        defaults.emplace_back(row->key, row->choices[ps2x::settingDefault(*row)].value);
+                    if (controls)
+                        for (size_t i = 0; i < bindingCount; ++i)
+                            defaults.emplace_back(bindingKey(i), bindings[i].otherwise);
+                    save(defaults, "Defaults restored");
+                }
+                ImGui::Dummy(ImVec2(0, px(8)));
+                ImGui::EndChild();
+            }
+
+            // ---- updates -------------------------------------------------
+
+#if defined(PS2X_LAUNCHER_UPDATES)
+            void startUpdates()
+            {
+                const Game &g = game();
+                if (!updatesSupported() || !*g.repository)
+                    return;
+                target.repository = g.repository;
+                target.assetSuffix = "-win64.zip";
+                target.version = g.version;
+                target.program = std::string(g.program) + ".exe";
+                target.envPrefix = g.environment;
+                target.keep = {"game/"};
+                target.keepIfPresent = {"settings.ini"};
+                programDir = updateProgramDir();
+                std::string from;
+                if (updateCleanup(target, programDir, &from))
+                    say("Updated from " + from + " to " + g.version);
+                // A build from an untagged tree has no release to be older than, and asks for none.
+                if (ps2x::settingOn(environmentName("UPDATE_CHECK").c_str(), "launcher.updates", true) &&
+                    isReleaseVersion(updateCurrentVersion(target)))
+                    check.start(target);
+            }
+
+            void startUpdate()
+            {
+                job = std::make_unique<UpdateJob>();
+                job->start(target, programDir, check.release);
+            }
+
+            // The check's answer, and the install's end: a finished install
+            // starts the new program and closes this one (*result).
+            void pollUpdate(int *result)
+            {
+                if (check.collect() && check.found)
+                {
+                    updateFound = true;
+                    updateNotes = noteLines(check.release.notes);
+                    say(check.release.label + " is out: Update, at the bottom");
+                    if (tests.update)
+                    {
+                        openPanel(Panel::Update);
+                        startUpdate();
+                    }
+                }
+                if (job && job->collect())
+                {
+                    if (job->ok && updateRestart(target, programDir))
+                        *result = kQuit;
+                    else if (tests.update)
+                    {
+                        std::fprintf(stderr, "[launcher] update %s\n",
+                                     job->ok ? "installed, not restarted" : job->error.c_str());
+                        *result = kQuit;
+                    }
+                }
+            }
+
+            void updatePanel(ImVec2 body, ImVec2 size)
+            {
+                const Release &release = check.release;
+                if (job && (job->running() || job->ok))
+                {
+                    ImGui::SetCursorScreenPos(body);
+                    ImGui::BeginChild("##updating", size, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground);
+                    if (job->ok) // installed, but the new one could not be started
+                    {
+                        label(F.semibold, 19, kText, "Installed");
+                        ImGui::Dummy(ImVec2(0, px(6)));
+                        para(F.regular, 14, kDim,
+                             ("Close the launcher and start " + target.program + " again to play " + release.label + ".")
+                                 .c_str());
+                    }
+                    else
+                    {
+                        const int step = job->step;
+                        const uint64_t done = job->done, total = job->total;
+                        label(F.semibold, 19, kText, (job->what() + "...").c_str());
+                        ImGui::Dummy(ImVec2(0, px(14)));
+                        progress(total ? static_cast<float>(static_cast<double>(done) / static_cast<double>(total)) : 0.0f);
+                        ImGui::Dummy(ImVec2(0, px(8)));
+                        para(F.regular, 13, kDim,
+                             step == UpdateJob::kInstalling || step == UpdateJob::kUnpacking
+                                 ? (std::to_string(done) + " of " + std::to_string(total) + " files").c_str()
+                                 : step == UpdateJob::kChecking ? "Its SHA-256 against the one GitHub lists"
+                                                                : (sizeText(done) + " of " + sizeText(total)).c_str());
+                        ImGui::Dummy(ImVec2(0, px(14)));
+                        if (step < UpdateJob::kInstalling)
+                        {
+                            takeFocus();
+                            if (button(job->cancel ? "Cancelling..." : "Cancel", 0, ButtonKind::Quiet, !job->cancel))
+                                job->cancel = true;
+                        }
+                        else
+                            para(F.regular, 13, kFaint, "The launcher starts again when it is done.");
+                    }
+                    ImGui::EndChild();
+                    return;
+                }
+                // the offer, with a failed try's reason
+                const float y = body.y + size.y - px(44);
+                ImDrawList *draw = ImGui::GetWindowDrawList();
+                draw->AddLine(ImVec2(body.x, y - px(16)), ImVec2(body.x + size.x, y - px(16)), kLine);
+                ImGui::SetCursorScreenPos(ImVec2(body.x, y));
+                takeFocus();
+                if (button("Install Update", 0, ButtonKind::Main))
+                    startUpdate();
+                ImGui::SameLine(0, px(10));
+                if (button("Release Page", 0))
+                    openInBrowser(release.page);
+                const float after = ImGui::GetItemRectMax().x + px(18);
+                draw->AddText(F.regular, px(13), ImVec2(after, y + px(4)), kDim,
+                              "Your game, saves and settings stay as they are. The launcher starts again when it is done.",
+                              nullptr, body.x + size.x - after);
+                ImGui::SetCursorScreenPos(body);
+                ImGui::BeginChild("##update", ImVec2(size.x, size.y - px(64)), ImGuiChildFlags_NavFlattened,
+                                  ImGuiWindowFlags_NoBackground);
+                label(F.semibold, 19, kText, (productName() + " " + release.label).c_str());
+                std::vector<std::string> about;
+                if (!release.date.empty())
+                    about.push_back("Released " + release.date);
+                if (release.size)
+                    about.push_back(sizeText(release.size) + " download");
+                about.push_back(std::string("you have ") + game().version);
+                para(F.regular, 13, kDim, joined(about).c_str());
+                if (job && !job->error.empty())
+                {
+                    ImGui::Dummy(ImVec2(0, px(6)));
+                    para(F.medium, 14, job->cancel ? kDim : kErr, job->error.c_str());
+                    if (job->changed)
+                        para(F.regular, 13, kWarn, "Unzip the release from its page into this folder to finish.");
+                }
+                ImGui::Dummy(ImVec2(0, px(10)));
+                for (const NoteLine &note : updateNotes)
+                {
+                    if (note.heading)
+                    {
+                        ImGui::Dummy(ImVec2(0, px(6)));
+                        label(F.semibold, 15, kText, note.text.c_str());
+                    }
+                    else
+                        para(F.regular, 13, note.item ? alpha(kText, 0.82f) : kDim,
+                             (note.item ? "\xE2\x80\xA2  " + note.text : note.text).c_str());
+                    ImGui::Dummy(ImVec2(0, px(3)));
+                }
+                ImGui::EndChild();
+            }
+#else
+            void startUpdates() {}
+            void pollUpdate(int *) {}
+            void updatePanel(ImVec2, ImVec2) {}
+#endif
+
+            // ---- the frame -----------------------------------------------
+
+            int frame() override
+            {
+                beginFrame();
+                pressTestKeys();
+                pollCapture();
+                int restart = kGoOn;
+                pollUpdate(&restart);
+
+                backdrop(shared.art, shared.artShown(), panelIn());
+                beginWindow("##launcher");
+                title();
+                int result = menu();
+                if (const int chosen = footer(); chosen != kGoOn)
+                    result = chosen;
+                if (restart != kGoOn)
+                    result = restart;
+
+                if (panel != Panel::None)
+                {
+                    ImVec2 body, size;
+                    const bool settings = panel == Panel::Settings;
+                    const std::string sub = settings ? std::string("Saved to ") + ps2x::settingsPath() +
+                                                           " as you change them; used at the next start."
+                                                     : "A newer release of the port, from its GitHub page.";
+                    const bool close = panelFrame(settings ? "Settings" : "Update", sub.c_str(), panelIn(), true, &body, &size);
+                    if (settings)
+                        settingsPanel(body, size);
+                    else
+                        updatePanel(body, size);
+                    const bool back = backPressed() && capture < 0 && cooldown == 0;
+                    if ((close || back) && !working() && capture < 0)
+                    {
+                        if (ImGui::GetIO().NavVisible)
+                            refocus = panel;
+                        panel = Panel::None;
+                        focusPanel = false;
+                    }
+                }
+                ImGui::End();
+                toastDraw();
+                return testStep(result);
+            }
+
+            // ---- tests (the top of this file) ----------------------------
+
+            void readTestEnvironment()
+            {
+                if (const char *prefix = environment("LAUNCHER_GRAB"))
+                    tests.grab = prefix;
+                if (const char *automatic = environment("LAUNCHER_AUTO"))
+                {
+                    tests.quit = std::strcmp(automatic, "quit") == 0;
+                    tests.play = std::strcmp(automatic, "play") == 0;
+                    tests.update = std::strcmp(automatic, "update") == 0;
+                }
+                if (const char *open = environment("LAUNCHER_OPEN"))
+                {
+                    panel = std::strncmp(open, "settings", 8) == 0 ? Panel::Settings
+                            : std::strncmp(open, "update", 6) == 0 ? Panel::Update
+                                                                   : Panel::None;
+                    if (const char *colon = std::strchr(open, ':'))
+                        page = std::clamp(std::atoi(colon + 1), 0, static_cast<int>(pages.size()) - 1);
+                }
+                static const struct
+                {
+                    const char *name;
+                    ImGuiKey key;
+                } names[] = {{"Up", ImGuiKey_UpArrow},       {"Down", ImGuiKey_DownArrow}, {"Left", ImGuiKey_LeftArrow},
+                             {"Right", ImGuiKey_RightArrow}, {"Space", ImGuiKey_Space},    {"Enter", ImGuiKey_Enter},
+                             {"Esc", ImGuiKey_Escape},       {"Tab", ImGuiKey_Tab},        {"L1", ImGuiKey_GamepadL1},
+                             {"R1", ImGuiKey_GamepadR1}};
+                if (const char *keys = environment("LAUNCHER_KEYS"))
+                    for (const std::string &word : keyWords(keys))
+                        for (const auto &name : names)
+                            if (word == name.name)
+                                tests.keys.push_back(name.key);
+            }
+
+            // the keys to press: each down at a frame that is a multiple of 12, up the frame after
+            void pressTestKeys()
+            {
+                if (tests.nextKey >= tests.keys.size() || frames <= 40)
+                    return;
+                if (frames % 12 == 0)
+                    ImGui::GetIO().AddKeyEvent(tests.keys[tests.nextKey], true);
+                else if (frames % 12 == 1)
+                    ImGui::GetIO().AddKeyEvent(tests.keys[tests.nextKey++], false);
+            }
+
+            // the grab once the window has settled; a test's end
+            int testStep(int result)
+            {
+                const int settled = 80 + static_cast<int>(tests.keys.size()) * 12;
+                if (!tests.grab.empty() && frames == settled)
+                    saveThisFrame(tests.grab + "_0.png");
+                if (frames >= settled + 10 && !working())
+                {
+                    if (tests.quit)
+                        result = kQuit;
+                    if (tests.play)
+                        result = kPlay;
+                }
+                return result;
+            }
+        };
+    }
+
+    std::unique_ptr<Page> makeLauncher(Shared &shared)
+    {
+        return std::make_unique<Launcher>(shared);
+    }
+}

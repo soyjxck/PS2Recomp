@@ -1,0 +1,117 @@
+# ps2xLauncher
+
+A recompiled game as a player gets it: one program that installs the game from
+the player's own disc the first time it is started, opens on a launcher each
+time after that, and then runs the game on the runtime. The library is the
+same for every game; a game's `main()` describes the game and hands over.
+
+```
+program                      the installed game: the setup first while it is
+                             not installed, else the launcher, then the game
+program --play               the installed game at once, without the launcher
+program --launcher           the launcher, whatever the settings say
+program --setup              the setup, even when the game is installed
+program --install <disc>     the same install from the command line
+program <guest executable>   the runtime on that file, as it is
+```
+
+## What a player sees
+
+**The setup** (`src/ui/setup.cpp`): Welcome, Game Disc, Install. The player
+adds the disc as an `.iso` or as the folder holding its files, by a picker or
+by dropping it on the window. It is checked as it is added: `SYSTEM.CNF` must
+boot the game's executable, and that file must have the SHA-1 of the release
+the build was recompiled from. The disc's files are copied into `game/` beside
+the program, into a staging folder first and the executable last, so that a
+failure, a cancel or a crash leaves nothing that looks installed. The memory
+cards in `game/mc0` and `game/mc1` are never touched.
+
+**The launcher** (`src/ui/launcher.cpp`): Play, Settings, Quit, over a picture
+of the game's own.
+
+- *Settings* shows the lines of the game's settings menu (F2 in the game: the
+  runtime's lines and the game's, from the same tables), a page of the
+  launcher's own, and the keyboard's keys. A change is written to
+  `settings.ini` at once, on the key's own line, with every comment and every
+  other line left as it was. Restore Defaults goes back to the values of the
+  settings file the port ships.
+- *Game Files*, in the footer, opens the setup again.
+- *Update*, in the footer when the port's GitHub repository has a newer
+  release (Windows): its notes, and Install Update, which replaces the
+  program's files, never the installed game or the player's settings, and
+  starts the new one (`src/update`).
+
+The game then runs in a process of its own (`program --play`), which the
+launcher's process waits for: the runtime opens the first window of its
+process, as it always has, and what the game prints goes where the launcher's
+output goes.
+
+Both windows are Dear ImGui in a raylib window, the libraries the runtime's
+debug windows use, so a build without `PS2X_ENABLE_DEBUG_UI` has neither: it
+installs from the command line and starts the game at once. The look
+(`src/ui/look.h`) is one for both: Inter, built in from `fonts/inter`, the
+game's accent colour, and widgets that the mouse, the keyboard and a
+controller all reach.
+
+## What a game gives
+
+`include/ps2x_launcher.h` has the description, `ps2x::launcher::Game`: the
+game's name and title, the program's name, the prefix of its environment
+variables, its version, the disc's serial, executable and SHA-1, an accent
+colour, the function that adds its lines to the settings menu, the settings
+file it ships, where its releases are, and the runtime's entry point. Two
+things are worth a word:
+
+- **The picture.** Nothing of a game ships with its port, so the picture
+  behind the windows is made from the player's install: `Game::keyArt` is
+  called on a thread with the game's folder. `ps2x::launcher::movieFrame`
+  gives a frame of a PlayStation 2 movie (`.PSS`, alone or inside an archive)
+  for it. Without a picture the windows have a plain background in the accent.
+- **The settings' lines.** `Game::addSettingRows` is called with no runtime
+  made, before the launcher opens; a game whose lines are added by a game
+  override calls the same function from there.
+
+In a game's CMake:
+
+```cmake
+set(PS2X_BUILD_LAUNCHER ON CACHE BOOL "" FORCE)   # before add_subdirectory(PS2Recomp)
+...
+target_link_libraries(game PRIVATE ps2_runtime ps2_launcher)
+set_property(SOURCE src/main.cpp APPEND PROPERTY INCLUDE_DIRECTORIES "${PS2X_LAUNCHER_INCLUDE_DIR}")
+set_source_files_properties("${PS2X_RUNTIME_DIR}/src/main.cpp" PROPERTIES
+    COMPILE_DEFINITIONS "PS2X_RUNTIME_MAIN=ps2x_runtime_main")
+```
+
+The header's directory goes to the one source that includes it. As a usage
+requirement of the library it would be on the command line of every unit of
+the game, and rebuild them all.
+
+## Settings and environment
+
+`<PREFIX>` is `Game::environment`.
+
+| Setting | Environment | |
+| --- | --- | --- |
+| `[launcher] show` | `<PREFIX>_LAUNCHER` | `off` starts the game at once. Shift held while starting (Windows) or `--launcher` opens the launcher anyway. |
+| `[launcher] updates` | `<PREFIX>_UPDATE_CHECK` | `off`: GitHub is not asked for a newer release. |
+| | `<PREFIX>_INSTALL_BASE` | Where the game is installed, in place of the program's folder. |
+
+## Tests' switches
+
+| | |
+| --- | --- |
+| `<PREFIX>_WINDOW_UNFOCUSED=1` | The window opens without taking the focus. |
+| `<PREFIX>_WINDOW_HIDDEN=1` | The window is not shown; it is drawn all the same. |
+| `<PREFIX>_SETUP_ADD=<path>` | Adds a file or folder as the setup's buttons would. |
+| `<PREFIX>_SETUP_AUTO=<n>` | Presses the primary button of the setup's next n pages. |
+| `<PREFIX>_SETUP_GRAB=<prefix>` | Every page of the setup saved as `<prefix>_<n>.png`. |
+| `<PREFIX>_LAUNCHER_OPEN=settings[:<n>]` or `update` | Opens a panel of the launcher at start; n is the settings page, from 0. |
+| `<PREFIX>_LAUNCHER_KEYS=Down,Space,...` | Presses those keys, one every 12 frames: Up, Down, Left, Right, Space, Enter, Esc, Tab, L1, R1. |
+| `<PREFIX>_LAUNCHER_GRAB=<prefix>` | The launcher saved as `<prefix>_0.png` once it has settled. |
+| `<PREFIX>_LAUNCHER_AUTO=quit`, `play` or `update` | Closes the launcher once it has settled, presses Play, or installs the update the check finds. |
+| `<PREFIX>_UPDATE_AS`, `_UPDATE_API`, `_UPDATE_ZIP` | The updater's: `src/update/update.h`. |
+
+## Fonts
+
+Inter 4.1, SIL Open Font License 1.1: `fonts/inter/LICENSE.txt`. A port that
+ships the program ships that text with it.
