@@ -17,7 +17,7 @@ function(EnableFastReleaseMode TargetName)
                 /Zc:inline # remove unreferenced inline
                 /fp:precise # the runtime emulates PS2 float semantics exactly (NaN/Inf-free FPU, VU MAX/MINI on bit patterns); fast-math breaks the tests
                 /DNDEBUG
-                /arch:AVX2 # Advanced Vector Extensions 2
+                $<$<BOOL:${PS2X_X86_AVX2}>:/arch:AVX2> # with PS2X_X86_AVX2 (the root CMakeLists.txt), as everywhere else
                 /GS- # Disable Buffer Security Check (faster)
                 /Qspectre- # Disable Spectre mitigations (faster)
             >
