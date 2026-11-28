@@ -205,6 +205,14 @@ int PS2X_RUNTIME_MAIN(int argc, char *argv[])
             windowTitle += elfName;
         }
 
+        // A port's own name for its window: the program around the runtime
+        // gives it for an installed game (ps2xLauncher). Started on a guest
+        // executable by hand or by a tool, the title stays the one above.
+        if (const char *title = std::getenv("PS2X_WINDOW_TITLE"); title != nullptr && *title)
+        {
+            windowTitle = title;
+        }
+
         PS2Runtime runtime;
 #if defined(PS2X_ENABLE_DEBUG_UI) && !defined(PLATFORM_VITA)
         // This hook is to prevent leak rlimgui deps to recompiler etc
