@@ -15,7 +15,7 @@ namespace ps2x::launcher
     namespace
     {
         constexpr int kWidth = 1280, kHeight = 720;
-        constexpr int kMouseBase = 1000; // as the key bindings number the mouse's buttons
+        constexpr int kMouseBase = kMouseKeys; // as the key bindings number the mouse's buttons
 
         std::string g_saveTo; // the file this frame is to be saved to
 
@@ -93,7 +93,10 @@ namespace ps2x::launcher
     void closeWindow()
     {
         rlImGuiShutdown();
-        // Leave raylib as the runtime expects to find it.
+        // Leave raylib as the runtime expects to find it: it keeps a window's
+        // flags for the next one it opens, which is the game's where the game
+        // has to start in this process.
+        ClearWindowState(FLAG_VSYNC_HINT | FLAG_WINDOW_RESIZABLE | FLAG_WINDOW_UNFOCUSED);
         SetTargetFPS(0);
         CloseWindow();
         SetTraceLogLevel(LOG_INFO);
@@ -179,6 +182,14 @@ namespace ps2x::launcher
             if (IsKeyPressed(key) && *ps2xInputKeyWord(key))
                 return key;
         return 0;
+    }
+
+    bool padBackPressedNow()
+    {
+        for (int pad = 0; pad < 4; ++pad)
+            if (IsGamepadAvailable(pad) && IsGamepadButtonPressed(pad, GAMEPAD_BUTTON_RIGHT_FACE_RIGHT))
+                return true;
+        return false;
     }
 
     void saveThisFrame(const std::string &file)

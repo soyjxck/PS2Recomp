@@ -166,6 +166,9 @@ namespace ps2x::launcher
             size_t bindingCount = 0;
             int capture = -1, captureFrames = 0; // a key binding being set
             bool captureAdds = false;            // the key is added to the binding's, not put in their place
+            bool captureByMouse = false;         // it was begun with a click: the click's double is not the binding
+            double captureAt = kLongAgo;
+            bool releaseAwaited = false; // a mouse button ended a capture and is still down
 
 #if defined(PS2X_LAUNCHER_UPDATES)
             UpdateTarget target;
@@ -283,6 +286,14 @@ namespace ps2x::launcher
             {
                 const auto found = values.find(bindingKey(i));
                 return found == values.end() ? bindings[i].otherwise : found->second;
+            }
+
+            // The keys a binding goes back to: the shipped settings file's,
+            // else the runtime's own.
+            std::string bindingDefault(size_t i) const
+            {
+                const std::string shipped = ps2x::settingShipped(bindingKey(i));
+                return shipped.empty() ? bindings[i].otherwise : shipped;
             }
 
             // ---- the title's side: the menu, the footer ------------------
@@ -554,6 +565,8 @@ namespace ps2x::launcher
                 capture = binding;
                 captureAdds = adds;
                 captureFrames = 0;
+                captureByMouse = ImGui::GetIO().MouseReleased[0] || ImGui::IsMouseDown(0);
+                captureAt = now;
                 // the keys go to the binding, not to moving about
                 ImGui::GetIO().ConfigFlags &= ~(ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad);
             }
@@ -616,9 +629,9 @@ namespace ps2x::launcher
                 };
                 if (side("##add", "Add", capture < 0 && !words.empty()))
                     startCapture(i, true);
-                if (side("##reset", "Reset", capture < 0 && values.count(key) != 0 &&
-                                                 keyWords(values.at(key)) != keyWords(binding.otherwise)))
-                    save({{key, binding.otherwise}}, std::string(binding.label) + " reset");
+                const std::string own = bindingDefault(static_cast<size_t>(i));
+                if (side("##reset", "Reset", capture < 0 && values.count(key) != 0 && keyWords(values.at(key)) != keyWords(own)))
+                    save({{key, own}}, std::string(binding.label) + " reset");
                 ImGui::PopID();
             }
 
@@ -629,8 +642,12 @@ namespace ps2x::launcher
                     return;
                 if (++captureFrames < 3)
                     return; // not the click or key that started it
-                const bool stop = backPressed();
-                const int key = stop ? 0 : keyPressedNow();
+                // (ImGui does not read the pad meanwhile: its back button is asked of the window.)
+                const bool stop = backPressed() || padBackPressedNow();
+                int key = stop ? 0 : keyPressedNow();
+                // The second click of a double click on the row is not the binding.
+                if (key == kMouseKeys && captureByMouse && now - captureAt < 0.35)
+                    key = 0;
                 if (key != 0)
                 {
                     const size_t i = static_cast<size_t>(capture);
@@ -647,7 +664,16 @@ namespace ps2x::launcher
                 {
                     capture = -1;
                     cooldown = 6; // the key that ended it does not also press what is under it
-                    ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
+                    if (key >= kMouseKeys)
+                    {
+                        // Nor does the mouse button, however long it is held: what it
+                        // went down on is let go of, and nothing is pressed until it is up.
+                        ImGui::ClearActiveID();
+                        releaseAwaited = true;
+                    }
+                    ImGuiIO &io = ImGui::GetIO();
+                    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
+                    io.ClearInputKeys(); // what was held when the pad was switched off is not held still
                 }
             }
 
@@ -719,7 +745,7 @@ namespace ps2x::launcher
                         defaults.emplace_back(row->key, row->choices[ps2x::settingDefault(*row)].value);
                     if (controls)
                         for (size_t i = 0; i < bindingCount; ++i)
-                            defaults.emplace_back(bindingKey(i), bindings[i].otherwise);
+                            defaults.emplace_back(bindingKey(i), bindingDefault(i));
                     save(defaults, "Defaults restored");
                 }
                 ImGui::Dummy(ImVec2(0, px(8)));
@@ -895,6 +921,13 @@ namespace ps2x::launcher
             int frame() override
             {
                 beginFrame();
+                if (releaseAwaited)
+                {
+                    if (ImGui::IsAnyMouseDown())
+                        cooldown = std::max(cooldown, 2);
+                    else
+                        releaseAwaited = false;
+                }
                 pressTestKeys();
                 pollCapture();
                 int restart = kGoOn;

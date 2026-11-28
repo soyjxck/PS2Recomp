@@ -463,6 +463,12 @@ void ps2x::setSettingDefaults(const std::string &settingsFile)
     shipped() = settingsIn(settingsFile);
 }
 
+std::string ps2x::settingShipped(const std::string &key)
+{
+    const auto found = shipped().find(key);
+    return found == shipped().end() ? std::string() : found->second;
+}
+
 size_t ps2x::settingDefault(const SettingRow &row)
 {
     const auto found = shipped().find(row.key);

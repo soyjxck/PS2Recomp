@@ -54,6 +54,7 @@ namespace ps2x::launcher
         shared.base = base;
         if (!openWindow(productName(), &shared.fonts))
             return -1;
+        clearStaging(base);
         shared.artWanted = installed(base).ready();
         ArtJob art;
         int result = kQuit;

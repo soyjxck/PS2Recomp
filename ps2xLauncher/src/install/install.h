@@ -41,6 +41,12 @@ namespace ps2x::launcher
     };
     Status installed(const fs::path &base);
 
+    // Removes what an install that was cut short (a crash, the power) left
+    // of its copy: up to the whole disc, which nothing else would remove
+    // while the game that was installed before still counts as installed.
+    // Not while an install runs.
+    void clearStaging(const fs::path &base);
+
     // What the player picked.
     struct Source
     {

@@ -28,16 +28,16 @@ namespace ps2x::launcher
         fs::path staging(const fs::path &base) { return base / "game" / "setup.partial"; }
 
         // Put `from` at `to`, replacing what is there (a file copied off a
-        // disc by hand is read-only, which stops a plain rename on Windows).
+        // disc by hand is read-only, which stops a rename over it on
+        // Windows). The file that was there goes only as the new one takes
+        // its place: where that fails, it is still there.
         bool moveOver(const fs::path &from, const fs::path &to, std::string *err)
         {
             std::error_code ec;
             fs::create_directories(to.parent_path(), ec);
             if (fs::exists(to, ec))
-            {
                 fs::permissions(to, fs::perms::owner_write, fs::perm_options::add, ec);
-                fs::remove(to, ec);
-            }
+            ec.clear();
             fs::rename(from, to, ec);
             if (ec)
             {
@@ -107,6 +107,12 @@ namespace ps2x::launcher
         status.disc = fs::exists(gameDir(base) / "SYSTEM.CNF", ec) &&
                       sha1File(gameDir(base) / game().bootFile) == game().bootSha1;
         return status;
+    }
+
+    void clearStaging(const fs::path &base)
+    {
+        std::error_code ec;
+        fs::remove_all(staging(base), ec);
     }
 
     bool identify(const fs::path &p, Source *source, std::string *err)

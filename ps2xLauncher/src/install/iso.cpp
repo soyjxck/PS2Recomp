@@ -83,6 +83,20 @@ namespace ps2x::launcher
         // ISO 9660: the primary volume descriptor's tree, which is what the
         // console reads. Files of more than one extent (over 4 GB) do not
         // occur on a PlayStation 2 disc.
+        // A file's or folder's name as a disc has them: one part of a path,
+        // in plain characters. A name that is none (empty, "..", with a
+        // separator or a drive's colon in it, or bytes that are no text)
+        // would be copied to somewhere other than the folder it belongs in.
+        bool plainName(const std::string &name)
+        {
+            if (name.empty() || name == "." || name == "..")
+                return false;
+            for (const unsigned char c : name)
+                if (c < 0x20 || c >= 0x7F || c == '/' || c == '\\' || c == ':')
+                    return false;
+            return true;
+        }
+
         bool walk(Image &image, uint32_t lba, uint32_t length, const std::string &prefix, std::vector<DiscFile> *out,
                   int depth, std::string *err)
         {
@@ -121,6 +135,11 @@ namespace ps2x::launcher
                     return false;
                 }
                 const std::string name = isoName(record + 33, nameLength);
+                if (!plainName(name))
+                {
+                    *err = "the disc image has a file whose name is not one a PlayStation 2 disc has";
+                    return false;
+                }
                 const std::string path = prefix.empty() ? name : prefix + "/" + name;
                 if (flags & 0x02)
                 {
@@ -184,7 +203,20 @@ namespace ps2x::launcher
         bool listFolder(const fs::path &p, std::vector<DiscFile> *files, std::string *err)
         {
             std::error_code ec;
-            for (fs::recursive_directory_iterator it(p, ec), end; it != end && !ec; it.increment(ec))
+            // A disc's folder has SYSTEM.CNF at its top. Looked for first: a
+            // folder that is none (a whole drive, dropped by mistake) is
+            // then not walked to its last file before it is refused.
+            bool disc = false;
+            for (fs::directory_iterator it(p, fs::directory_options::skip_permission_denied, ec), end; it != end && !ec;
+                 it.increment(ec))
+                disc = disc || upper(utf8(it->path().filename())) == "SYSTEM.CNF";
+            if (!disc)
+            {
+                *err = "there is no SYSTEM.CNF in this folder: choose the folder that holds the disc's files";
+                return false;
+            }
+            for (fs::recursive_directory_iterator it(p, fs::directory_options::skip_permission_denied, ec), end;
+                 it != end && !ec; it.increment(ec))
             {
                 const std::string relative = upper(utf8(fs::relative(it->path(), p, ec)));
                 std::string path = relative;

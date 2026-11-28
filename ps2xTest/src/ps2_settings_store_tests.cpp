@@ -160,6 +160,8 @@ void register_ps2_settings_store_tests()
             t.Equals(ps2x::settingDefault(row), static_cast<size_t>(1), "with no file given, the line's own");
             ps2x::setSettingDefaults("[defaults_test]\nrenderer = gpu\nother = sideways\n");
             t.Equals(ps2x::settingDefault(row), static_cast<size_t>(0), "the file's value");
+            t.Equals(ps2x::settingShipped("defaults_test.other"), std::string("sideways"), "a key's value as the file has it");
+            t.Equals(ps2x::settingShipped("defaults_test.none"), std::string(""), "nothing for a key the file lacks");
             t.Equals(ps2x::settingDefault(other), static_cast<size_t>(1), "a value that is no choice: the line's own");
             ps2x::setSettingDefaults("");
             t.Equals(ps2x::settingDefault(row), static_cast<size_t>(1), "and the line's own again without the file");

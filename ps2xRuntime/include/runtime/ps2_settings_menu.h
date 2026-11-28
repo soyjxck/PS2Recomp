@@ -79,6 +79,11 @@ namespace ps2x
     // The choice Restore Defaults puts a line back to.
     size_t settingDefault(const SettingRow &row);
 
+    // What that shipped file has for a key ("section.key"); "" where it has
+    // nothing, or no file was given. For a setting that is not a line of the
+    // menu (a key binding).
+    std::string settingShipped(const std::string &key);
+
     // The menu as it is to be drawn.
     struct SettingsMenuLine
     {

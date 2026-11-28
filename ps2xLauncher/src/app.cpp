@@ -140,14 +140,27 @@ namespace ps2x::launcher
         void routeOutput(const fs::path &folder)
         {
 #if defined(_WIN32)
-            const HANDLE current = GetStdHandle(STD_ERROR_HANDLE);
-            if (current != nullptr && current != INVALID_HANDLE_VALUE && GetFileType(current) != FILE_TYPE_UNKNOWN)
+            const auto usable = [](HANDLE handle)
+            { return handle != nullptr && handle != INVALID_HANDLE_VALUE && GetFileType(handle) != FILE_TYPE_UNKNOWN; };
+            const HANDLE output = GetStdHandle(STD_OUTPUT_HANDLE), errors = GetStdHandle(STD_ERROR_HANDLE);
+            if (usable(output) || usable(errors))
             {
-                if (GetFileType(current) == FILE_TYPE_DISK)
+                // Only one of the two redirected (`program --install x > log`
+                // from a prompt: the other is the prompt's console, which a
+                // windowed program does not have): both go where the one does.
+                if (!usable(output) || !usable(errors))
+                {
+                    HANDLE both = nullptr;
+                    if (DuplicateHandle(GetCurrentProcess(), usable(output) ? output : errors, GetCurrentProcess(), &both,
+                                        0, FALSE, DUPLICATE_SAME_ACCESS))
+                        outputTo(both);
+                }
+                if (GetFileType(GetStdHandle(STD_OUTPUT_HANDLE)) == FILE_TYPE_DISK)
                     flushNowAndThen();
                 return;
             }
-            if (AttachConsole(ATTACH_PARENT_PROCESS))
+            // (Linked as a console program it has the console already, which is "access denied" here.)
+            if (AttachConsole(ATTACH_PARENT_PROCESS) || GetLastError() == ERROR_ACCESS_DENIED)
             {
                 const HANDLE console = CreateFileW(L"CONOUT$", GENERIC_READ | GENERIC_WRITE,
                                                    FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);

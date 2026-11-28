@@ -74,7 +74,8 @@ namespace ps2x::launcher
     bool pickersAvailable()
     {
 #if defined(__APPLE__)
-        return have("osascript");
+        static const bool found = have("osascript"); // asked for every frame of a page: looked up once
+        return found;
 #else
         return *linuxPicker() != '\0';
 #endif

@@ -41,8 +41,14 @@ namespace ps2x::launcher
 
     // The key or mouse button that went down this frame, as the runtime's
     // key bindings number them (ps2xInputKeyWord), 0 for none; the keys that
-    // have no word there do not count.
+    // have no word there do not count. The mouse's buttons are numbered from
+    // kMouseKeys, the left one first.
+    constexpr int kMouseKeys = 1000;
     int keyPressedNow();
+
+    // A controller's back button (B, circle) went down this frame: read from
+    // raylib, for while ImGui's own reading of the pad is switched off.
+    bool padBackPressedNow();
 
     // Tests: this frame, once it is drawn, saved as a PNG.
     void saveThisFrame(const std::string &file);

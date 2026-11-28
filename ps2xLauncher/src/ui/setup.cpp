@@ -25,6 +25,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <future>
 #include <mutex>
 #include <thread>
@@ -125,8 +126,16 @@ namespace ps2x::launcher
                                                        {
                                                            Source source;
                                                            std::string err;
-                                                           if (!identify(path, &source, &err))
+                                                           try
+                                                           {
+                                                               if (!identify(path, &source, &err))
+                                                                   source = Source();
+                                                           }
+                                                           catch (const std::exception &thrown)
+                                                           {
                                                                source = Source();
+                                                               err = thrown.what();
+                                                           }
                                                            return std::make_pair(source, err);
                                                        })});
             }
@@ -362,19 +371,27 @@ namespace ps2x::launcher
                 worker = std::thread([this, source]
                                      {
                                          std::string err;
-                                         ok = install(
-                                             base, source,
-                                             [this](uint64_t d, uint64_t t, const std::string &stepNow)
-                                             {
-                                                 done = d;
-                                                 total = t != 0 ? t : 1;
+                                         try
+                                         {
+                                             ok = install(
+                                                 base, source,
+                                                 [this](uint64_t d, uint64_t t, const std::string &stepNow)
                                                  {
-                                                     const std::lock_guard<std::mutex> guard(whatMutex);
-                                                     what = stepNow;
-                                                 }
-                                                 return !cancel.load();
-                                             },
-                                             &err);
+                                                     done = d;
+                                                     total = t != 0 ? t : 1;
+                                                     {
+                                                         const std::lock_guard<std::mutex> guard(whatMutex);
+                                                         what = stepNow;
+                                                     }
+                                                     return !cancel.load();
+                                                 },
+                                                 &err);
+                                         }
+                                         catch (const std::exception &thrown)
+                                         {
+                                             ok = false;
+                                             err = thrown.what();
+                                         }
                                          error = err;
                                          finished = true;
                                      });
