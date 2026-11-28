@@ -2190,6 +2190,10 @@ void PS2DebugPanel::initialize()
         if (const char *panel = std::getenv("PS2X_DEBUG_PANEL"); panel && panel[0] == '0')
         {
             m_visible = false;
+            // Started this way the game is a player's: Dear ImGui's file of
+            // window positions (imgui.ini) is neither read nor left in the
+            // game's folder. With the panel open from the start it is kept.
+            ImGui::GetIO().IniFilename = nullptr;
         }
     }
 #endif
