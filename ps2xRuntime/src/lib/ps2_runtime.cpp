@@ -1022,6 +1022,7 @@ static void resizeFrameTexture(Texture2D &tex, int width, int height)
     tex = LoadTextureFromImage(blank);
     UnloadImage(blank);
     SetTextureFilter(tex, displaySmooth() ? TEXTURE_FILTER_BILINEAR : TEXTURE_FILTER_POINT);
+    SetTextureWrap(tex, TEXTURE_WRAP_CLAMP); // see frameTex in the window's loop
 }
 
 // The pixels of the picture, to whatever draws the window.
@@ -1144,8 +1145,10 @@ static void UploadFrame(Texture2D &tex, PS2Runtime *rt, uint32_t &outWidth, uint
                                                    &sourceFbp,
                                                    &usedPreferredDisplaySource))
     {
+        // No picture yet (the first frames of a game, before its GS is set
+        // up): black, as a screen with nothing on it is.
         resizeFrameTexture(tex, FB_WIDTH, FB_HEIGHT);
-        Image blank = GenImageColor(FB_WIDTH, FB_HEIGHT, MAGENTA);
+        Image blank = GenImageColor(FB_WIDTH, FB_HEIGHT, BLACK);
         updateFrameTexture(tex, blank.data);
         UnloadImage(blank);
         maybeDumpPresentedFrame(nullptr, 0u, 0u, 0u, currentTick); // nothing to save for this tick
@@ -3405,6 +3408,9 @@ void PS2Runtime::run()
     Texture2D frameTex = LoadTextureFromImage(blank);
     UnloadImage(blank);
     SetTextureFilter(frameTex, displaySmooth() ? TEXTURE_FILTER_BILINEAR : TEXTURE_FILTER_POINT);
+    // The picture ends at its edges: raylib's textures repeat, which with a
+    // smooth filter mixes the far edge into the first and last column.
+    SetTextureWrap(frameTex, TEXTURE_WRAP_CLAMP);
 
     std::atomic<bool> gameThreadFinished{false};
 

@@ -56,9 +56,20 @@ namespace ps2x::video
             return nullptr;
         RECT area{};
         GetClientRect(static_cast<HWND>(parent), &area);
-        return CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_NOPARENTNOTIFY, kClass, L"", WS_CHILD | WS_VISIBLE | WS_DISABLED, 0, 0,
-                               area.right > 0 ? area.right : 1, area.bottom > 0 ? area.bottom : 1, static_cast<HWND>(parent), nullptr, instance,
-                               nullptr);
+        const HWND child = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_NOPARENTNOTIFY, kClass, L"", WS_CHILD | WS_VISIBLE | WS_DISABLED, 0, 0,
+                                           area.right > 0 ? area.right : 1, area.bottom > 0 ? area.bottom : 1, static_cast<HWND>(parent),
+                                           nullptr, instance, nullptr);
+        // Black until the first frame is presented into it: a window nothing
+        // has drawn in shows white, for as long as the API takes to start.
+        if (child)
+            if (const HDC surface = GetDC(child))
+            {
+                RECT all{};
+                GetClientRect(child, &all);
+                FillRect(surface, &all, static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
+                ReleaseDC(child, surface);
+            }
+        return child;
     }
 
     void fitChildWindow(void *parent, void *child, int &width, int &height)
