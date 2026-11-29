@@ -809,6 +809,13 @@ target_link_libraries(ps2_runtime PUBLIC ps2_host_backend ffmpeg ps2_iop)
 # Direct3D 12 and Vulkan beside OpenGL (display.api, ps2_video.h).
 if(WIN32)
     target_link_libraries(ps2_runtime PUBLIC d3d12 dxgi d3dcompiler dxguid)
+    # Loaded when Direct3D 12 is first asked for, not when the program
+    # starts: where one of them is missing (before Windows 10) the program
+    # still runs, with OpenGL.
+    if(MSVC)
+        target_link_libraries(ps2_runtime PUBLIC delayimp)
+        target_link_options(ps2_runtime PUBLIC /DELAYLOAD:d3d12.dll /DELAYLOAD:d3dcompiler_47.dll /DELAYLOAD:dxgi.dll)
+    endif()
 endif()
 if(PS2X_ENABLE_VULKAN)
     target_sources(ps2_runtime PRIVATE

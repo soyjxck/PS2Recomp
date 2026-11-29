@@ -3,6 +3,7 @@
 #include "runtime/ps2_input.h"
 #include "runtime/ps2_settings.h"
 #include "runtime/ps2_settings_store.h"
+#include "runtime/ps2_video.h"
 #include "ps2_host_backend.h"
 
 #include <algorithm>
@@ -193,6 +194,23 @@ namespace
             row.description = "How the picture is scaled up to the window: smooth, or with its pixels sharp.";
             row.choices = {{"linear", "Smooth"}, {"nearest", "Sharp"}};
             row.apply = [](const std::string &value) { ps2x::setDisplayFilter(value != "nearest"); };
+            rows.push_back(std::move(row));
+        }
+        if (ps2x::video::available(ps2x::video::Api::Direct3D12) || ps2x::video::available(ps2x::video::Api::Vulkan))
+        {
+            // Read when the window is made: a change waits for the next start.
+            ps2x::SettingRow row;
+            row.page = page;
+            row.key = "display.api";
+            row.environment = "PS2X_GRAPHICS_API";
+            row.label = "Graphics API";
+            row.description = "What the picture is drawn through. Each draws the same picture: "
+                              "try another if one has trouble with your graphics card.";
+            row.choices = {{"opengl", "OpenGL"}};
+            if (ps2x::video::available(ps2x::video::Api::Direct3D12))
+                row.choices.push_back({"d3d12", "Direct3D 12"});
+            if (ps2x::video::available(ps2x::video::Api::Vulkan))
+                row.choices.push_back({"vulkan", "Vulkan"});
             rows.push_back(std::move(row));
         }
         {

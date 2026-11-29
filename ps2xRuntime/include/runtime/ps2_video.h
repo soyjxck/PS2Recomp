@@ -27,6 +27,8 @@ namespace ps2x::video
         Vulkan,
     };
 
+    // Whether this build can draw with it (OpenGL always).
+    bool available(Api api);
     // What the settings ask for, if this build has it; else OpenGL.
     Api wanted();
     // What is drawing: OpenGL until start() has brought up another.

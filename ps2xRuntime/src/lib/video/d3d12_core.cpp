@@ -110,6 +110,15 @@ namespace ps2x::d3d12
 
     bool Core::Start(std::string &error)
     {
+        // The program is linked to load these only when they are called
+        // (CMakeLists.txt): asked for here, so that their absence is a
+        // sentence and not a fault.
+        for (const wchar_t *library : {L"dxgi.dll", L"d3d12.dll", L"d3dcompiler_47.dll"})
+            if (!LoadLibraryW(library))
+            {
+                error = "this Windows has no Direct3D 12";
+                return false;
+            }
         const bool debug = std::getenv("PS2X_GRAPHICS_DEBUG") != nullptr;
         if (debug)
         {

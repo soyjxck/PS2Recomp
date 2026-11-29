@@ -12,6 +12,7 @@
 
 namespace ps2x::video
 {
+    bool available(Api api) { return api == Api::OpenGL; }
     Api wanted() { return Api::OpenGL; }
     Api api() { return Api::OpenGL; }
     const char *apiName(Api) { return "OpenGL"; }
@@ -42,6 +43,27 @@ namespace ps2x::video
         bool g_visible = false;
         double g_frameStart = 0.0;
         float g_frameSeconds = 1.0f / 60.0f;
+    }
+
+    bool available(Api which)
+    {
+        switch (which)
+        {
+        case Api::Direct3D12:
+#if defined(_WIN32)
+            return true;
+#else
+            return false;
+#endif
+        case Api::Vulkan:
+#if defined(PS2X_VIDEO_VULKAN)
+            return true;
+#else
+            return false;
+#endif
+        default:
+            return true;
+        }
     }
 
     Api wanted()
