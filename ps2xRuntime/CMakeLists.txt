@@ -83,6 +83,41 @@ else()
     )
     FetchContent_MakeAvailable(raylib)
 
+    # Vulkan beside OpenGL (display.api, ps2_video.h), where the window it
+    # presents into can be made: Windows so far. Its headers and volk, which
+    # loads its functions when the program runs, are fetched as sources: a
+    # build needs no Vulkan SDK, and the program starts where there is no
+    # Vulkan.
+    if(WIN32)
+        option(PS2X_ENABLE_VULKAN "Vulkan as a graphics API of the runtime (display.api = vulkan)" ON)
+    else()
+        set(PS2X_ENABLE_VULKAN OFF)
+    endif()
+    if(PS2X_ENABLE_VULKAN)
+        FetchContent_Declare(
+            vulkan_headers
+            GIT_REPOSITORY https://github.com/KhronosGroup/Vulkan-Headers.git
+            GIT_TAG "vulkan-sdk-1.4.341.0"
+            GIT_SHALLOW TRUE
+        )
+        FetchContent_GetProperties(vulkan_headers)
+        if(NOT vulkan_headers_POPULATED)
+            FetchContent_Populate(vulkan_headers)
+        endif()
+        FetchContent_Declare(
+            volk
+            GIT_REPOSITORY https://github.com/zeux/volk.git
+            GIT_TAG "vulkan-sdk-1.4.341.0"
+            GIT_SHALLOW TRUE
+        )
+        FetchContent_GetProperties(volk)
+        if(NOT volk_POPULATED)
+            FetchContent_Populate(volk)
+        endif()
+        set(PS2X_VULKAN_INCLUDE_DIRS "${vulkan_headers_SOURCE_DIR}/include" "${volk_SOURCE_DIR}")
+        set(PS2X_VOLK_SOURCE "${volk_SOURCE_DIR}/volk.c")
+    endif()
+
     if(PS2X_ENABLE_DEBUG_UI AND NOT PS2X_IS_ANDROID)
         FetchContent_Declare(
             imgui
@@ -135,6 +170,12 @@ else()
         )
         if(WIN32)
             target_sources(ps2_video_ui PRIVATE "${PS2X_IMGUI_SOURCE_DIR}/backends/imgui_impl_dx12.cpp")
+        endif()
+        if(PS2X_ENABLE_VULKAN)
+            target_sources(ps2_video_ui PRIVATE "${PS2X_IMGUI_SOURCE_DIR}/backends/imgui_impl_vulkan.cpp")
+            target_include_directories(ps2_video_ui PRIVATE ${PS2X_VULKAN_INCLUDE_DIRS})
+            # volk has the functions: Dear ImGui's renderer is given them.
+            target_compile_definitions(ps2_video_ui PRIVATE PS2X_VIDEO_VULKAN=1 IMGUI_IMPL_VULKAN_NO_PROTOTYPES)
         endif()
         target_include_directories(ps2_video_ui PRIVATE
             "${CMAKE_CURRENT_SOURCE_DIR}/include"
@@ -765,9 +806,31 @@ target_include_directories(ps2_runtime PUBLIC
 
 target_link_libraries(ps2_runtime PUBLIC ps2_host_backend ffmpeg ps2_iop)
 
-# Direct3D 12 beside OpenGL (display.api, ps2_video.h).
+# Direct3D 12 and Vulkan beside OpenGL (display.api, ps2_video.h).
 if(WIN32)
     target_link_libraries(ps2_runtime PUBLIC d3d12 dxgi d3dcompiler dxguid)
+endif()
+if(PS2X_ENABLE_VULKAN)
+    target_sources(ps2_runtime PRIVATE
+        src/lib/video/vulkan_core.cpp
+        src/lib/video/video_vulkan.cpp
+        "${PS2X_VOLK_SOURCE}"
+    )
+    # Told to the files that are Vulkan's alone: said to the whole library,
+    # every file of it would be compiled again.
+    set_source_files_properties(
+        src/lib/video/video.cpp
+        src/lib/video/vulkan_core.cpp
+        src/lib/video/video_vulkan.cpp
+        src/lib/gs/gs_gpu_vulkan.cpp
+        PROPERTIES
+        COMPILE_DEFINITIONS "PS2X_VIDEO_VULKAN=1"
+        INCLUDE_DIRECTORIES "${PS2X_VULKAN_INCLUDE_DIRS}"
+    )
+    set_source_files_properties("${PS2X_VOLK_SOURCE}" PROPERTIES INCLUDE_DIRECTORIES "${PS2X_VULKAN_INCLUDE_DIRS}")
+    if(WIN32)
+        set_source_files_properties("${PS2X_VOLK_SOURCE}" PROPERTIES COMPILE_DEFINITIONS "VK_USE_PLATFORM_WIN32_KHR;WIN32_LEAN_AND_MEAN;NOMINMAX")
+    endif()
 endif()
 target_link_libraries(ps2EntryRunner
     PRIVATE

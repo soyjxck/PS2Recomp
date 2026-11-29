@@ -20,6 +20,13 @@ extern "C"
 #include "d3d12_core.h"
 #include "backends/imgui_impl_dx12.h"
 #endif
+#if defined(PS2X_VIDEO_VULKAN)
+#include "vulkan_core.h"
+#include "backends/imgui_impl_vulkan.h"
+#endif
+
+#include <algorithm>
+#include <mutex>
 
 namespace ps2x::video
 {
@@ -66,6 +73,33 @@ namespace ps2x::video
                     g_started = Api::Direct3D12;
             }
 #endif
+#if defined(PS2X_VIDEO_VULKAN)
+            if (api() == Api::Vulkan)
+            {
+                const vulkan::UiDevice *device = static_cast<const vulkan::UiDevice *>(drawer->uiDevice());
+                vulkan::Core *core = device->core;
+                ImGui_ImplVulkan_LoadFunctions(
+                    VK_API_VERSION_1_3, [](const char *name, void *instance)
+                    { return vkGetInstanceProcAddr(static_cast<VkInstance>(instance), name); },
+                    core->instance);
+                ImGui_ImplVulkan_InitInfo info{};
+                info.ApiVersion = VK_API_VERSION_1_3;
+                info.Instance = core->instance;
+                info.PhysicalDevice = core->physical;
+                info.Device = core->device;
+                info.QueueFamily = core->queueFamily;
+                info.Queue = core->queue;
+                info.DescriptorPoolSize = 64;
+                info.MinImageCount = 2;
+                info.ImageCount = std::max(2u, device->images);
+                info.UseDynamicRendering = true;
+                info.PipelineInfoMain.PipelineRenderingCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
+                info.PipelineInfoMain.PipelineRenderingCreateInfo.colorAttachmentCount = 1;
+                info.PipelineInfoMain.PipelineRenderingCreateInfo.pColorAttachmentFormats = &core->windowFormat;
+                if (ImGui_ImplVulkan_Init(&info))
+                    g_started = Api::Vulkan;
+            }
+#endif
         }
     }
 
@@ -80,6 +114,10 @@ namespace ps2x::video
 #if defined(_WIN32)
         if (g_started == Api::Direct3D12)
             ImGui_ImplDX12_NewFrame();
+#endif
+#if defined(PS2X_VIDEO_VULKAN)
+        if (g_started == Api::Vulkan)
+            ImGui_ImplVulkan_NewFrame();
 #endif
         rlImGuiBeginDelta(frameSeconds());
     }
@@ -99,6 +137,15 @@ namespace ps2x::video
         if (g_started == Api::Direct3D12)
             ImGui_ImplDX12_RenderDrawData(ImGui::GetDrawData(), static_cast<ID3D12GraphicsCommandList *>(commands));
 #endif
+#if defined(PS2X_VIDEO_VULKAN)
+        if (g_started == Api::Vulkan)
+        {
+            // A texture of Dear ImGui's that is new goes to the card
+            // through the queue, which takes one caller at a time.
+            std::lock_guard<std::mutex> lock(vulkan::core()->queueMutex);
+            ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), static_cast<VkCommandBuffer>(commands));
+        }
+#endif
     }
 
     void uiShutdown()
@@ -106,6 +153,13 @@ namespace ps2x::video
 #if defined(_WIN32)
         if (g_started == Api::Direct3D12)
             ImGui_ImplDX12_Shutdown();
+#endif
+#if defined(PS2X_VIDEO_VULKAN)
+        if (g_started == Api::Vulkan)
+        {
+            vulkan::core()->WaitForAll();
+            ImGui_ImplVulkan_Shutdown();
+        }
 #endif
         g_started = Api::OpenGL;
     }

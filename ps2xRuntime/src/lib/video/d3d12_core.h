@@ -19,6 +19,8 @@
 #include <dxgi1_6.h>
 #include <wrl/client.h>
 
+#include "gpu_common.h"
+
 #include <cstdint>
 #include <deque>
 #include <mutex>
@@ -30,14 +32,9 @@ namespace ps2x::d3d12
 {
     using Microsoft::WRL::ComPtr;
 
-    enum class TextureKind : uint8_t
-    {
-        Sampled,      // RGBA8, uploaded
-        Colour,       // RGBA8, drawn into and sampled
-        Depth,        // 32-bit float depth, drawn into and sampled
-        Float,        // one 32-bit float, drawn into and sampled
-        FloatSampled, // one 32-bit float, uploaded
-    };
+    using ps2x::gpu::PipelineKey;
+    using ps2x::gpu::TextureKind;
+    using namespace ps2x::gpu; // ProgramDraw..., TargetNone...
 
     struct Texture
     {
@@ -67,43 +64,6 @@ namespace ps2x::d3d12
         void Give(uint32_t slot);
         D3D12_CPU_DESCRIPTOR_HANDLE Cpu(uint32_t slot) const { return {cpu.ptr + static_cast<SIZE_T>(slot) * step}; }
         D3D12_GPU_DESCRIPTOR_HANDLE Gpu(uint32_t slot) const { return {gpu.ptr + static_cast<UINT64>(slot) * step}; }
-    };
-
-    enum : uint8_t
-    {
-        ProgramDraw,
-        ProgramDrawFrameBlend,
-        ProgramFill,
-    };
-
-    enum : uint8_t
-    {
-        TargetNone,   // depth only
-        TargetRgba,   // a surface
-        TargetFloat,  // the float scratch
-        TargetWindow, // the swap chain
-    };
-
-    // What a pipeline state is made of. The blend numbers are GSGpu's
-    // (gs_gpu_internal.h): BlendOp and BlendFactor.
-    struct PipelineKey
-    {
-        uint8_t program = ProgramDraw;
-        uint8_t target = TargetRgba;
-        uint8_t blendEnable = 0, blendOp = 0;
-        uint8_t sourceColour = 1, destColour = 0, sourceAlpha = 1, destAlpha = 0;
-        uint8_t writeMask = 15;
-        uint8_t depth = 0; // 0 no depth buffer, 1 always, 2 greater or equal, 3 greater
-        uint8_t depthWrite = 0;
-
-        uint64_t Packed() const
-        {
-            return static_cast<uint64_t>(program) | (static_cast<uint64_t>(target) << 4) | (static_cast<uint64_t>(blendEnable) << 8) |
-                   (static_cast<uint64_t>(blendOp) << 12) | (static_cast<uint64_t>(sourceColour) << 16) |
-                   (static_cast<uint64_t>(destColour) << 20) | (static_cast<uint64_t>(sourceAlpha) << 24) |
-                   (static_cast<uint64_t>(destAlpha) << 28) | (static_cast<uint64_t>(writeMask) << 32) | (static_cast<uint64_t>(depth) << 36) |
-                   (static_cast<uint64_t>(depthWrite) << 40);
-        }
     };
 
     struct Core
@@ -218,6 +178,8 @@ namespace ps2x::d3d12
         void Begin();        // the list open, with the heaps and the root signature set
         uint64_t Submit();   // what was recorded on its way; 0 if nothing was
         void Transition(Texture &texture, D3D12_RESOURCE_STATES state);
+        // As a shader reads it: how a picture is left for another thread.
+        void MakeSampled(Texture &texture) { Transition(texture, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE); }
         // A texture of this thread's, no longer wanted: it lasts until the
         // card has finished the list being recorded.
         void Destroy(Texture &texture);
@@ -235,6 +197,17 @@ namespace ps2x::d3d12
         // The fill shader over a rectangle of the target: `uniforms` is a
         // GSGpu::FillUniforms.
         void Fill(const PipelineKey &key, Texture &source, bool linear, const void *uniforms);
+        // A rectangle of one texture's pixels into another of the same
+        // format (colour: depth is copied whole or not at all, and is drawn
+        // across instead).
+        void Copy(Texture &to, int toX, int toY, Texture &from, int x, int y, int width, int height);
+        // All of a Colour or Float texture one colour, or of a Depth one zero.
+        void Clear(Texture &texture, float red, float green, float blue, float alpha);
+        // Vertices for DrawTriangles, copied where the card reads them.
+        void SetVertices(const void *vertices, size_t bytes, size_t stride);
+        // The draw shader: `uniforms` is a GSGpu::DrawUniforms; `texture`
+        // and `frame` are what it reads at t1 and t2.
+        void DrawTriangles(const PipelineKey &key, Texture &texture, Texture &frame, bool linear, const void *uniforms, size_t first, size_t count);
     };
 }
 

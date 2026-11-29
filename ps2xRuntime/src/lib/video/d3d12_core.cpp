@@ -687,6 +687,68 @@ namespace ps2x::d3d12
         list->DrawInstanced(4, 1, 0, 0);
     }
 
+    void Context::Copy(Texture &to, int toX, int toY, Texture &from, int x, int y, int width, int height)
+    {
+        if (!to.resource || !from.resource || width <= 0 || height <= 0)
+            return;
+        Begin();
+        Transition(from, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        Transition(to, D3D12_RESOURCE_STATE_COPY_DEST);
+        D3D12_TEXTURE_COPY_LOCATION target{}, source{};
+        target.pResource = to.resource.Get();
+        source.pResource = from.resource.Get();
+        const D3D12_BOX box{static_cast<UINT>(x), static_cast<UINT>(y), 0u, static_cast<UINT>(x + width), static_cast<UINT>(y + height), 1u};
+        list->CopyTextureRegion(&target, static_cast<UINT>(toX), static_cast<UINT>(toY), 0, &source, &box);
+    }
+
+    void Context::Clear(Texture &texture, float red, float green, float blue, float alpha)
+    {
+        if (!texture.resource)
+            return;
+        Begin();
+        if (texture.kind == TextureKind::Depth)
+        {
+            Transition(texture, D3D12_RESOURCE_STATE_DEPTH_WRITE);
+            list->ClearDepthStencilView(core->depthHeap.Cpu(texture.target), D3D12_CLEAR_FLAG_DEPTH, 0.0f, 0, 0, nullptr);
+        }
+        else
+        {
+            Transition(texture, D3D12_RESOURCE_STATE_RENDER_TARGET);
+            const float colour[4] = {red, green, blue, alpha};
+            list->ClearRenderTargetView(core->targetHeap.Cpu(texture.target), colour, 0, nullptr);
+        }
+    }
+
+    void Context::SetVertices(const void *vertices, size_t bytes, size_t stride)
+    {
+        Begin();
+        const Span span = Allocate(std::max<size_t>(bytes, 4u), 4u);
+        std::memcpy(span.cpu, vertices, bytes);
+        D3D12_VERTEX_BUFFER_VIEW view{};
+        view.BufferLocation = span.gpu;
+        view.SizeInBytes = static_cast<UINT>(bytes);
+        view.StrideInBytes = static_cast<UINT>(stride);
+        list->IASetVertexBuffers(0, 1, &view);
+    }
+
+    void Context::DrawTriangles(const PipelineKey &key, Texture &texture, Texture &frame, bool linear, const void *uniforms, size_t first, size_t count)
+    {
+        ID3D12PipelineState *state = core->Pipeline(key);
+        if (!state)
+            return;
+        Transition(texture, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+        Transition(frame, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+        const Span span = Allocate(256, D3D12_CONSTANT_BUFFER_DATA_PLACEMENT_ALIGNMENT);
+        std::memcpy(span.cpu, uniforms, 192);
+        list->SetPipelineState(state);
+        list->SetGraphicsRootConstantBufferView(0, span.gpu);
+        list->SetGraphicsRootDescriptorTable(1, core->shaderHeap.Gpu(texture.srv));
+        list->SetGraphicsRootDescriptorTable(2, core->shaderHeap.Gpu(frame.srv));
+        list->SetGraphicsRootDescriptorTable(3, core->Sampler(linear));
+        list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        list->DrawInstanced(static_cast<UINT>(count), 1, static_cast<UINT>(first), 0);
+    }
+
     uint64_t Core::Signalled()
     {
         std::lock_guard<std::mutex> lock(queueMutex);
