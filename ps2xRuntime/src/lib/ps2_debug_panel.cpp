@@ -5,6 +5,7 @@
 #include "ps2_log.h"
 #include "runtime/ee_scheduler.h"
 #include "runtime/ps2_settings_menu.h"
+#include "runtime/ps2_video.h"
 
 #include <unordered_set>
 #include "Kernel/Syscalls/Helpers/State.h"
@@ -2204,6 +2205,7 @@ void PS2DebugPanel::shutdown()
 #if defined(PS2X_ENABLE_DEBUG_UI) && !defined(PLATFORM_VITA)
     if (m_initialized)
     {
+        ps2x::video::uiShutdown(); // before the textures it made are looked at as raylib's
         rlImGuiShutdown();
         m_initialized = false;
     }
@@ -2233,14 +2235,14 @@ void PS2DebugPanel::draw(PS2Runtime &runtime)
         return;
     }
 
-    rlImGuiBegin();
+    ps2x::video::uiBegin(); // rlImGuiBegin, or the same for the API that draws
     if (settingsMenuShows)
     {
         ps2xDrawSettingsMenu(settingsMenu);
     }
     if (!m_visible)
     {
-        rlImGuiEnd();
+        ps2x::video::uiEnd();
         ps2xGrabSettingsMenu(settingsMenu);
         return;
     }
@@ -2330,7 +2332,7 @@ void PS2DebugPanel::draw(PS2Runtime &runtime)
     }
     ImGui::End();
 
-    rlImGuiEnd();
+    ps2x::video::uiEnd();
     ps2xGrabSettingsMenu(settingsMenu);
 #else
     (void)runtime;

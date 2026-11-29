@@ -2,6 +2,7 @@
 #include "runtime/ps2_input.h"
 #include "runtime/ps2_input_bindings.h"
 #include "runtime/ps2_settings.h"
+#include "runtime/ps2_video.h"
 #include "ps2_host_backend.h"
 
 #include <algorithm>
@@ -761,7 +762,7 @@ void ps2xInputFrame()
         // A stick is a speed and the mouse a distance: how fast the mouse
         // is moving, smoothed over a twentieth of a second, is how far the
         // stick is pushed.
-        const float seconds = std::clamp(GetFrameTime(), 0.0005f, 0.1f);
+        const float seconds = std::clamp(ps2x::video::frameSeconds(), 0.0005f, 0.1f);
         const Vector2 moved = GetMouseDelta();
         constexpr float kFullAt = 1700.0f; // pixels a second that push the stick all the way
         const float blend = 1.0f - std::exp(-seconds / 0.05f);

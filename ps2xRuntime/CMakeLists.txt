@@ -126,6 +126,23 @@ else()
         )
         target_include_directories(rlImGui PUBLIC "${PS2X_RLIMGUI_SOURCE_DIR}")
         target_link_libraries(rlImGui PUBLIC raylib imgui)
+
+        # Dear ImGui drawn by whichever API shows the game (ps2_video.h):
+        # its own renderers for Direct3D 12 and Vulkan beside rlImGui's.
+        # Whatever links rlImGui gets it.
+        add_library(ps2_video_ui STATIC
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/lib/video/ps2_video_ui.cpp"
+        )
+        if(WIN32)
+            target_sources(ps2_video_ui PRIVATE "${PS2X_IMGUI_SOURCE_DIR}/backends/imgui_impl_dx12.cpp")
+        endif()
+        target_include_directories(ps2_video_ui PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/include"
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/lib/video"
+        )
+        target_compile_features(ps2_video_ui PRIVATE cxx_std_20)
+        target_link_libraries(ps2_video_ui PUBLIC raylib imgui)
+        target_link_libraries(rlImGui INTERFACE ps2_video_ui)
     endif()
 endif()
 
@@ -389,6 +406,12 @@ add_library(ps2_runtime STATIC
     src/lib/gs/gs_gpu_renderer.cpp
     src/lib/gs/gs_gpu_shaders.cpp
     src/lib/gs/gs_gpu_gl.cpp
+    src/lib/gs/gs_gpu_d3d12.cpp
+    src/lib/gs/gs_gpu_vulkan.cpp
+    src/lib/video/video.cpp
+    src/lib/video/video_window_win32.cpp
+    src/lib/video/video_d3d12.cpp
+    src/lib/video/d3d12_core.cpp
     src/lib/gs/gs_worker.cpp
     src/lib/vu/vu1_worker.cpp
     src/lib/ps2_iop_host.cpp
@@ -741,6 +764,11 @@ target_include_directories(ps2_runtime PUBLIC
 )
 
 target_link_libraries(ps2_runtime PUBLIC ps2_host_backend ffmpeg ps2_iop)
+
+# Direct3D 12 beside OpenGL (display.api, ps2_video.h).
+if(WIN32)
+    target_link_libraries(ps2_runtime PUBLIC d3d12 dxgi d3dcompiler dxguid)
+endif()
 target_link_libraries(ps2EntryRunner
     PRIVATE
     ps2_runtime

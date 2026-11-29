@@ -213,4 +213,18 @@ namespace GSGpu
         void WaitForShown();
         std::unique_ptr<Executor> MakeExecutor();
     }
+
+    // Their device is the window's (ps2_video.h): ready once that has
+    // started.
+    namespace d3d12
+    {
+        bool Ready();
+        std::unique_ptr<Executor> MakeExecutor();
+    }
+
+    namespace vulkan
+    {
+        bool Ready();
+        std::unique_ptr<Executor> MakeExecutor();
+    }
 }

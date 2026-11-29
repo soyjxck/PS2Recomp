@@ -13,12 +13,16 @@
 #include "runtime/ps2_settings.h"
 #include "runtime/ps2_settings_menu.h"
 #include "runtime/gs/gs_gpu_renderer.h"
+#include "runtime/ps2_video.h"
 #include "ThreadNaming.h"
 #include "LargeStackThread.h"
 #include "Kernel/Stubs/Audio.h"
 #include "Kernel/Stubs/GS.h"
 #include "Kernel/Stubs/MPEG.h"
 #include "ps2_host_backend.h"
+#if !defined(PLATFORM_VITA)
+#include "rlgl.h"
+#endif
 #include "ps2_iop_host.h"
 #include "ps2x/iop/iop_subsystem.h"
 
@@ -1005,11 +1009,28 @@ static void resizeFrameTexture(Texture2D &tex, int width, int height)
 {
     if (tex.width == width && tex.height == height)
         return;
+    if (!(ps2x::video::api() == ps2x::video::Api::OpenGL))
+    {
+        // Another API draws the window: the pixels go to it
+        // (updateFrameTexture), and of raylib's texture only the size is used.
+        tex.width = width;
+        tex.height = height;
+        return;
+    }
     UnloadTexture(tex);
     Image blank = GenImageColor(width, height, BLANK);
     tex = LoadTextureFromImage(blank);
     UnloadImage(blank);
     SetTextureFilter(tex, displaySmooth() ? TEXTURE_FILTER_BILINEAR : TEXTURE_FILTER_POINT);
+}
+
+// The pixels of the picture, to whatever draws the window.
+static void updateFrameTexture(Texture2D &tex, const void *pixels)
+{
+    if (ps2x::video::api() == ps2x::video::Api::OpenGL)
+        UpdateTexture(tex, pixels);
+    else
+        ps2x::video::setFrame(static_cast<const uint8_t *>(pixels), tex.width, tex.height);
 }
 
 // The picture when the graphics card has kept it (GSGpu::LatestShown): its
@@ -1060,8 +1081,9 @@ static void UploadFrame(Texture2D &tex, PS2Runtime *rt, uint32_t &outWidth, uint
         if (g_cardPicture)
         {
             s_shownSerial = shown.serial;
-            if (g_cardTexture.id != shown.texture || g_cardTexture.width != static_cast<int>(shown.width) ||
-                g_cardTexture.height != static_cast<int>(shown.height))
+            const bool raylibDraws = ps2x::video::api() == ps2x::video::Api::OpenGL;
+            if (raylibDraws && (g_cardTexture.id != shown.texture || g_cardTexture.width != static_cast<int>(shown.width) ||
+                                g_cardTexture.height != static_cast<int>(shown.height)))
             {
                 g_cardTexture.id = shown.texture;
                 g_cardTexture.width = static_cast<int>(shown.width);
@@ -1072,13 +1094,31 @@ static void UploadFrame(Texture2D &tex, PS2Runtime *rt, uint32_t &outWidth, uint
             }
             if (frameDumpDue(currentTick))
             {
-                Image image = LoadImageFromTexture(g_cardTexture);
-                if (image.data)
+                char name[64];
+                std::snprintf(name, sizeof(name), "/f_%07.2f.png", static_cast<double>(currentTick) / kTestVBlanksPerSecond);
+                if (raylibDraws)
                 {
-                    char name[64];
-                    std::snprintf(name, sizeof(name), "/f_%07.2f.png", static_cast<double>(currentTick) / kTestVBlanksPerSecond);
-                    ExportImage(image, (frameDumpPlan().dir + name).c_str());
-                    UnloadImage(image);
+                    Image image = LoadImageFromTexture(g_cardTexture);
+                    if (image.data)
+                    {
+                        ExportImage(image, (frameDumpPlan().dir + name).c_str());
+                        UnloadImage(image);
+                    }
+                }
+                else
+                {
+                    std::vector<uint8_t> pixels;
+                    uint32_t width = 0u, height = 0u;
+                    if (ps2x::video::readCardPicture(pixels, width, height))
+                    {
+                        Image image{};
+                        image.data = pixels.data();
+                        image.width = static_cast<int>(width);
+                        image.height = static_cast<int>(height);
+                        image.mipmaps = 1;
+                        image.format = PIXELFORMAT_UNCOMPRESSED_R8G8B8A8;
+                        ExportImage(image, (frameDumpPlan().dir + name).c_str());
+                    }
                 }
                 g_frameDumpSavedTick.store(currentTick, std::memory_order_release);
             }
@@ -1106,7 +1146,7 @@ static void UploadFrame(Texture2D &tex, PS2Runtime *rt, uint32_t &outWidth, uint
     {
         resizeFrameTexture(tex, FB_WIDTH, FB_HEIGHT);
         Image blank = GenImageColor(FB_WIDTH, FB_HEIGHT, MAGENTA);
-        UpdateTexture(tex, blank.data);
+        updateFrameTexture(tex, blank.data);
         UnloadImage(blank);
         maybeDumpPresentedFrame(nullptr, 0u, 0u, 0u, currentTick); // nothing to save for this tick
         outWidth = FB_WIDTH;
@@ -1148,7 +1188,7 @@ static void UploadFrame(Texture2D &tex, PS2Runtime *rt, uint32_t &outWidth, uint
     resizeFrameTexture(tex, large ? static_cast<int>(width) : FB_WIDTH, large ? static_cast<int>(height) : FB_HEIGHT);
     if (large && s_scratch.size() >= static_cast<size_t>(width) * height * 4u)
     {
-        UpdateTexture(tex, s_scratch.data());
+        updateFrameTexture(tex, s_scratch.data());
         maybeDumpPresentedFrame(s_scratch.data(), width * 4u, width, height, currentTick);
         outWidth = width;
         outHeight = height;
@@ -1177,7 +1217,7 @@ static void UploadFrame(Texture2D &tex, PS2Runtime *rt, uint32_t &outWidth, uint
         }
     }
 
-    UpdateTexture(tex, s_uploadBuffer.data());
+    updateFrameTexture(tex, s_uploadBuffer.data());
     maybeDumpPresentedFrame(s_uploadBuffer.data(), FB_WIDTH * 4u,
                             std::min<uint32_t>(width, FB_WIDTH), std::min<uint32_t>(height, FB_HEIGHT), currentTick);
     outWidth = width;
@@ -1481,8 +1521,12 @@ bool PS2Runtime::initialize(const char *title)
         SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_WINDOW_ALWAYS_RUN);
         InitWindow(hostDisplay().windowWidth, hostDisplay().windowHeight, title);
         ps2x::setDisplayMode(hostDisplay().mode);
-        // A second GL context beside the window's, for a GS drawn by the
-        // graphics card (display.renderer = gpu or hybrid).
+        // display.api: Direct3D 12 or Vulkan in a window of its own over
+        // this one, or OpenGL in this one as raylib made it (ps2_video.h).
+        ps2x::video::start();
+        // What a GS drawn by the graphics card needs of that API
+        // (display.renderer = gpu or hybrid): with OpenGL, a second context
+        // beside the window's.
         if (const char *renderer = ps2x::setting("PS2X_GS_RENDERER", "display.renderer");
             renderer && (std::strcmp(renderer, "gpu") == 0 || std::strcmp(renderer, "hybrid") == 0))
             GSGpu::PrepareContext();
@@ -3497,8 +3541,16 @@ void PS2Runtime::run()
 #endif
         ps2xInputFrame();
         ps2x::settingsMenuFrame();
-        BeginDrawing();
-        ClearBackground(BLACK);
+        const bool raylibDraws = ps2x::video::api() == ps2x::video::Api::OpenGL;
+        if (raylibDraws)
+        {
+            BeginDrawing();
+            ClearBackground(BLACK);
+        }
+        else
+        {
+            ps2x::video::beginFrame();
+        }
         const float srcWidth = static_cast<float>(std::max<uint32_t>(1u, presentWidth));
         const float srcHeight = static_cast<float>(std::max<uint32_t>(1u, presentHeight));
         const float screenWidth = static_cast<float>(GetScreenWidth());
@@ -3517,6 +3569,7 @@ void PS2Runtime::run()
             dstWidth,
             dstHeight};
         // (The filter may have been changed since the textures were made.)
+        if (raylibDraws)
         {
             static int filterInForce = -1;
             const int filter = displaySmooth() ? TEXTURE_FILTER_BILINEAR : TEXTURE_FILTER_POINT;
@@ -3528,12 +3581,56 @@ void PS2Runtime::run()
                     SetTextureFilter(g_cardTexture, filter);
             }
         }
-        DrawTexturePro(g_cardPicture ? g_cardTexture : frameTex, srcRect, dstRect, Vector2{0.0f, 0.0f}, 0.0f, WHITE);
+        if (raylibDraws)
+            DrawTexturePro(g_cardPicture ? g_cardTexture : frameTex, srcRect, dstRect, Vector2{0.0f, 0.0f}, 0.0f, WHITE);
+        else
+            ps2x::video::drawPicture(g_cardPicture, srcWidth, srcHeight, dstRect.x, dstRect.y, dstRect.width, dstRect.height, displaySmooth());
         if (m_debugUiInitialized && m_debugUiDrawCallback)
         {
             m_debugUiDrawCallback(*this, m_debugUiUserData);
         }
-        EndDrawing();
+#if !defined(PLATFORM_VITA)
+        {
+            // PS2X_WINDOW_DUMP: beside each frame PS2X_FRAME_DUMP_* saves
+            // (f_<time>.png, the picture as the GS has it), the window as
+            // it is drawn with that picture in it (w_<time>.png): where
+            // the picture is put, and what is drawn over it.
+            static const bool windowDumps = std::getenv("PS2X_WINDOW_DUMP") != nullptr;
+            static uint64_t windowDumped = 0u;
+            const uint64_t saved = g_frameDumpSavedTick.load(std::memory_order_acquire);
+            if (windowDumps && saved != windowDumped)
+            {
+                windowDumped = saved;
+                char name[64];
+                std::snprintf(name, sizeof(name), "/w_%07.2f.png", static_cast<double>(saved) / kTestVBlanksPerSecond);
+                Image shot{};
+                shot.mipmaps = 1;
+                shot.format = PIXELFORMAT_UNCOMPRESSED_R8G8B8A8;
+                if (raylibDraws)
+                {
+                    rlDrawRenderBatchActive(); // what was drawn is still queued
+                    shot.width = GetRenderWidth();
+                    shot.height = GetRenderHeight();
+                    shot.data = rlReadScreenPixels(shot.width, shot.height);
+                    ExportImage(shot, (frameDumpPlan().dir + name).c_str());
+                    UnloadImage(shot);
+                }
+                else
+                {
+                    std::vector<uint8_t> pixels;
+                    if (ps2x::video::grabWindow(pixels, shot.width, shot.height))
+                    {
+                        shot.data = pixels.data();
+                        ExportImage(shot, (frameDumpPlan().dir + name).c_str());
+                    }
+                }
+            }
+        }
+#endif
+        if (raylibDraws)
+            EndDrawing();
+        else
+            ps2x::video::endFrame();
 
         if (WindowShouldClose())
         {

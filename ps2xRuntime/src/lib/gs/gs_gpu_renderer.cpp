@@ -89,6 +89,7 @@ namespace GSGpu
 #else
 
 #include "gs_gpu_internal.h"
+#include "runtime/ps2_video.h"
 
 namespace GSGpu
 {
@@ -170,14 +171,31 @@ namespace GSGpu
         return true;
     }
 
+    // The API that shows the game draws the GS as well.
     bool PrepareContext()
     {
-        return gl::PrepareContext();
+        switch (ps2x::video::api())
+        {
+        case ps2x::video::Api::Direct3D12:
+            return d3d12::Ready();
+        case ps2x::video::Api::Vulkan:
+            return vulkan::Ready();
+        default:
+            return gl::PrepareContext();
+        }
     }
 
     bool ContextReady()
     {
-        return gl::ContextReady();
+        switch (ps2x::video::api())
+        {
+        case ps2x::video::Api::Direct3D12:
+            return d3d12::Ready();
+        case ps2x::video::Api::Vulkan:
+            return vulkan::Ready();
+        default:
+            return gl::ContextReady();
+        }
     }
 
     void PublishShown(uint32_t texture, uint32_t width, uint32_t height)
@@ -195,7 +213,8 @@ namespace GSGpu
             std::lock_guard<std::mutex> lock(g_shownMutex);
             shown = g_shown;
         }
-        gl::WaitForShown();
+        if (ps2x::video::api() == ps2x::video::Api::OpenGL)
+            gl::WaitForShown();
         return shown.texture != 0u;
     }
 
@@ -480,7 +499,18 @@ namespace GSGpu
 
     void Renderer::Impl::Run()
     {
-        executor = gl::MakeExecutor();
+        switch (ps2x::video::api())
+        {
+        case ps2x::video::Api::Direct3D12:
+            executor = d3d12::MakeExecutor();
+            break;
+        case ps2x::video::Api::Vulkan:
+            executor = vulkan::MakeExecutor();
+            break;
+        default:
+            executor = gl::MakeExecutor();
+            break;
+        }
         failed = !executor || !executor->Start();
         if (failed)
             std::fprintf(stderr, "[gs-gpu] the renderer could not start: nothing will be drawn by it\n");

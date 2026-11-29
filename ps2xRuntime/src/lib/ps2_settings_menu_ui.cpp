@@ -1,4 +1,5 @@
 #include "runtime/ps2_settings_menu.h"
+#include "runtime/ps2_video.h"
 
 // The settings menu drawn (runtime/ps2_settings_menu.h): a panel over the
 // game's picture, laid out in units of the window's height so that it is the
@@ -236,15 +237,26 @@ void ps2xGrabSettingsMenu(const ps2x::SettingsMenuState &menu)
     }
     if (wait < 0 || wait-- > 0)
         return;
-    rlDrawRenderBatchActive(); // what was drawn is still queued
-    Image shot{};
-    shot.width = GetRenderWidth();
-    shot.height = GetRenderHeight();
-    shot.mipmaps = 1;
-    shot.format = PIXELFORMAT_UNCOMPRESSED_R8G8B8A8;
-    shot.data = rlReadScreenPixels(shot.width, shot.height);
     char name[32];
     std::snprintf(name, sizeof(name), "_%03d.png", count++);
+    Image shot{};
+    shot.mipmaps = 1;
+    shot.format = PIXELFORMAT_UNCOMPRESSED_R8G8B8A8;
+    if (ps2x::video::api() != ps2x::video::Api::OpenGL)
+    {
+        // The window is another API's: its picture of this frame so far.
+        std::vector<uint8_t> pixels;
+        if (ps2x::video::grabWindow(pixels, shot.width, shot.height))
+        {
+            shot.data = pixels.data();
+            ExportImage(shot, (prefix + name).c_str());
+        }
+        return;
+    }
+    rlDrawRenderBatchActive(); // what was drawn is still queued
+    shot.width = GetRenderWidth();
+    shot.height = GetRenderHeight();
+    shot.data = rlReadScreenPixels(shot.width, shot.height);
     ExportImage(shot, (prefix + name).c_str());
     UnloadImage(shot);
 }
