@@ -182,6 +182,118 @@ msgstr "échec de lecture dans {1}"
 msgid "a write failed for {1} (is the drive full?)"
 msgstr "échec d'écriture de {1} (le lecteur est-il plein ?)"
 
+#: ps2xLauncher/src/ui/achievements_panel.cpp
+msgid "Jan"
+msgstr "janv."
+
+#: ps2xLauncher/src/ui/achievements_panel.cpp
+msgid "Feb"
+msgstr "févr."
+
+#: ps2xLauncher/src/ui/achievements_panel.cpp
+msgid "Mar"
+msgstr "mars"
+
+#: ps2xLauncher/src/ui/achievements_panel.cpp
+msgid "Apr"
+msgstr "avr."
+
+#: ps2xLauncher/src/ui/achievements_panel.cpp
+msgid "May"
+msgstr "mai"
+
+#: ps2xLauncher/src/ui/achievements_panel.cpp
+msgid "Jun"
+msgstr "juin"
+
+#: ps2xLauncher/src/ui/achievements_panel.cpp
+msgid "Jul"
+msgstr "juil."
+
+#: ps2xLauncher/src/ui/achievements_panel.cpp
+msgid "Aug"
+msgstr "août"
+
+#: ps2xLauncher/src/ui/achievements_panel.cpp
+msgid "Sep"
+msgstr "sept."
+
+#: ps2xLauncher/src/ui/achievements_panel.cpp
+msgid "Oct"
+msgstr "oct."
+
+#: ps2xLauncher/src/ui/achievements_panel.cpp
+msgid "Nov"
+msgstr "nov."
+
+#: ps2xLauncher/src/ui/achievements_panel.cpp
+msgid "Dec"
+msgstr "déc."
+
+#. a date: {1} the day, {2} the month's short name, {3} the year ("4 Oct 2026")
+#: ps2xLauncher/src/ui/achievements_panel.cpp
+msgid "{1} {2} {3}"
+msgstr "{1} {2} {3}"
+
+#. Points of achievements: {1} the player's, {2} all there are, which the form goes by.
+#: ps2xLauncher/src/ui/achievements_panel.cpp
+msgid "{1} of {2} point"
+msgid_plural "{1} of {2} points"
+msgstr[0] "{1} sur {2} point"
+msgstr[1] "{1} sur {2} points"
+
+#. What an achievement is worth, at the right of its line in the launcher.
+#: ps2xLauncher/src/ui/achievements_panel.cpp
+msgid "{1} point"
+msgid_plural "{1} points"
+msgstr[0] "{1} point"
+msgstr[1] "{1} points"
+
+#. Under an achievement's points: it has not been unlocked. An unlocked one has its date there, or "Unlocked" where the date is not known.
+#: ps2xLauncher/src/ui/achievements_panel.cpp
+msgid "Locked"
+msgstr "Verrouillé"
+
+#: ps2xLauncher/src/ui/achievements_panel.cpp
+msgid "Unlocked"
+msgstr "Débloqué"
+
+#. After the date of an achievement that was unlocked with a cheat on: "5 Dec 2026 · casual". The note that slides in says CASUAL for the same.
+#: ps2xLauncher/src/ui/achievements_panel.cpp
+msgid "casual"
+msgstr "avec triche"
+
+#: ps2xLauncher/src/ui/achievements_panel.cpp ps2xLauncher/src/ui/launcher.cpp ps2xLauncher/src/ui/look.cpp
+msgid "{1} of {2}"
+msgstr "{1} sur {2}"
+
+#. At the top of the launcher's Achievements panel: {1} unlocked of {2} in all, which the form goes by.
+#: ps2xLauncher/src/ui/achievements_panel.cpp
+msgid "{1} of {2} achievement unlocked"
+msgid_plural "{1} of {2} achievements unlocked"
+msgstr[0] "{1} sur {2} succès débloqué"
+msgstr[1] "{1} sur {2} succès débloqués"
+
+#. After the points: how many of the unlocked ones were unlocked with a cheat on.
+#: ps2xLauncher/src/ui/achievements_panel.cpp
+msgid "{1} casual (with a cheat on)"
+msgstr "{1} avec une triche activée"
+
+#: ps2xLauncher/src/ui/achievements_panel.cpp
+msgctxt "filter"
+msgid "All"
+msgstr "Tous"
+
+#: ps2xLauncher/src/ui/achievements_panel.cpp
+msgctxt "filter"
+msgid "Unlocked"
+msgstr "Débloqués"
+
+#: ps2xLauncher/src/ui/achievements_panel.cpp
+msgctxt "filter"
+msgid "Locked"
+msgstr "Verrouillés"
+
 #: ps2xLauncher/src/ui/language.cpp
 msgid "Language"
 msgstr "Langue"
@@ -194,7 +306,7 @@ msgstr "Choisissez la langue du lanceur. Vous pourrez la changer plus tard dans 
 msgid "Continue"
 msgstr "Continuer"
 
-#: ps2xLauncher/src/ui/launcher.cpp ps2xRuntime/src/lib/ps2_settings_menu.cpp
+#: ps2xLauncher/src/ui/launcher.cpp ps2xRuntime/src/lib/ps2_achievements.cpp ps2xRuntime/src/lib/ps2_settings_menu.cpp
 msgid "System"
 msgstr "Système"
 
@@ -214,11 +326,11 @@ msgstr "Ouvre ce lanceur à chaque démarrage du jeu. Sur Non, maintenez Maj au 
 msgid "Open this each time the game is started. Off, start the game with --launcher to open this anyway."
 msgstr "Ouvre ce lanceur à chaque démarrage du jeu. Sur Non, démarrez le jeu avec --launcher pour l'ouvrir quand même."
 
-#: ps2xLauncher/src/ui/launcher.cpp ps2xRuntime/src/lib/ps2_settings_menu.cpp
+#: ps2xLauncher/src/ui/launcher.cpp ps2xRuntime/src/lib/ps2_achievements.cpp ps2xRuntime/src/lib/ps2_settings_menu.cpp
 msgid "On"
 msgstr "Oui"
 
-#: ps2xLauncher/src/ui/launcher.cpp ps2xRuntime/src/lib/ps2_settings_menu.cpp
+#: ps2xLauncher/src/ui/launcher.cpp ps2xRuntime/src/lib/ps2_achievements.cpp ps2xRuntime/src/lib/ps2_settings_menu.cpp
 msgid "Off"
 msgstr "Non"
 
@@ -245,6 +357,10 @@ msgstr "Jouer"
 #: ps2xLauncher/src/ui/launcher.cpp ps2xRuntime/src/lib/ps2_settings_menu_ui.cpp
 msgid "Settings"
 msgstr "Réglages"
+
+#: ps2xLauncher/src/ui/launcher.cpp
+msgid "Achievements"
+msgstr "Succès"
 
 #: ps2xLauncher/src/ui/launcher.cpp ps2xLauncher/src/ui/setup.cpp
 msgid "Quit"
@@ -329,10 +445,6 @@ msgstr "{1} sur {2} fichiers"
 msgid "Its SHA-256 against the one GitHub lists"
 msgstr "Comparaison de son SHA-256 avec celui indiqué par GitHub"
 
-#: ps2xLauncher/src/ui/launcher.cpp ps2xLauncher/src/ui/look.cpp
-msgid "{1} of {2}"
-msgstr "{1} sur {2}"
-
 #: ps2xLauncher/src/ui/launcher.cpp ps2xLauncher/src/ui/setup.cpp
 msgid "Cancelling..."
 msgstr "Annulation..."
@@ -374,6 +486,10 @@ msgstr "vous avez la version {1}"
 #: ps2xLauncher/src/ui/launcher.cpp
 msgid "Unzip the release from its page into this folder to finish."
 msgstr "Pour terminer, téléchargez la version depuis sa page et décompressez-la dans ce dossier."
+
+#: ps2xLauncher/src/ui/launcher.cpp
+msgid "What there is to do in the game, and what you have done."
+msgstr "Ce qu'il y a à faire dans le jeu, et ce que vous avez fait."
 
 #: ps2xLauncher/src/ui/launcher.cpp
 msgid "Saved to {1} as you change them; used at the next start."
@@ -804,6 +920,30 @@ msgstr "lecteur plein ou non accessible en écriture"
 #: ps2xLauncher/src/update/zip.cpp
 msgid "{1} in the archive is damaged (its checksum does not match)"
 msgstr "{1} est endommagé dans l'archive (sa somme de contrôle ne correspond pas)"
+
+#: ps2xRuntime/src/lib/ps2_achievements.cpp
+msgid "Achievement Pop-ups"
+msgstr "Notifications de succès"
+
+#: ps2xRuntime/src/lib/ps2_achievements.cpp
+msgid "A note in the top right corner when an achievement is unlocked. Off, achievements are unlocked all the same, and the launcher lists them."
+msgstr "Une note dans le coin supérieur droit quand un succès est débloqué. Sur Non, les succès sont débloqués quand même, et le lanceur les affiche."
+
+#. The line at the top of the note that slides in when an achievement is unlocked, in capitals. It shares its line with the points: keep it short.
+#: ps2xRuntime/src/lib/ps2_achievements_popup_ui.h
+msgid "ACHIEVEMENT UNLOCKED, CASUAL"
+msgstr "SUCCÈS DÉBLOQUÉ, AVEC TRICHE"
+
+#: ps2xRuntime/src/lib/ps2_achievements_popup_ui.h
+msgid "ACHIEVEMENT UNLOCKED"
+msgstr "SUCCÈS DÉBLOQUÉ"
+
+#. An achievement's points, in capitals, at the end of that line.
+#: ps2xRuntime/src/lib/ps2_achievements_popup_ui.h
+msgid "{1} POINT"
+msgid_plural "{1} POINTS"
+msgstr[0] "{1} POINT"
+msgstr[1] "{1} POINTS"
 
 #: ps2xRuntime/src/lib/ps2_pad.cpp ps2xRuntime/src/lib/ps2_settings_menu.cpp
 msgid "Cross"

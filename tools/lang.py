@@ -625,6 +625,10 @@ def cmd_pseudo(project, path):
 
 
 def main(argv):
+    # A string may hold what the terminal's code page has no letter for.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="backslashreplace")
     args = list(argv[1:])
 
     def option(name):

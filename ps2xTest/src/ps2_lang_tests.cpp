@@ -391,6 +391,23 @@ void register_ps2_lang_tests()
                     if (each.code == code)
                         name = each.name;
                 t.Equals(name, std::string(language.name), code + ": its own name");
+                // A count's forms, by the language's own rule: Russian's
+                // three, and French's one for 0 and 1.
+                if (code == "ru")
+                {
+                    const std::string one = " \xD0\xBE\xD1\x87\xD0\xBA\xD0\xBE", few = " \xD0\xBE\xD1\x87\xD0\xBA\xD0\xB0",
+                                      many = " \xD0\xBE\xD1\x87\xD0\xBA\xD0\xBE\xD0\xB2";
+                    t.Equals(ps2x::trnf(1, "{1} point", "{1} points", 1), "1" + one, "ru: one point");
+                    t.Equals(ps2x::trnf(3, "{1} point", "{1} points", 3), "3" + few, "ru: three points");
+                    t.Equals(ps2x::trnf(5, "{1} point", "{1} points", 5), "5" + many, "ru: five points");
+                    t.Equals(ps2x::trnf(21, "{1} point", "{1} points", 21), "21" + one, "ru: twenty-one points");
+                    t.Equals(ps2x::trnf(112, "{1} point", "{1} points", 112), "112" + many, "ru: a hundred and twelve");
+                }
+                if (code == "fr")
+                {
+                    t.Equals(ps2x::trnf(0, "{1} point", "{1} points", 0), std::string("0 point"), "fr: no point");
+                    t.Equals(ps2x::trnf(2, "{1} point", "{1} points", 2), std::string("2 points"), "fr: two points");
+                }
                 // Every string of the list has a line that the reader took,
                 // with the parts its English has.
                 size_t missing = 0, mismatched = 0;
