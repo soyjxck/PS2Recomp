@@ -54,6 +54,7 @@ namespace ps2x::launcher
         shared.base = base;
         if (!openWindow(productName(), &shared.fonts))
             return -1;
+        shared.language.start(); // the first start asks which language, of whichever page opens
         clearStaging(base);
         shared.artWanted = installed(base).ready();
         ArtJob art;

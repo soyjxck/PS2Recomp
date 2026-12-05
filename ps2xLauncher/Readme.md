@@ -57,6 +57,12 @@ of the game's own.
   program's files, never the installed game or the player's settings, and
   starts the new one (`src/update`).
 
+**Language**, a page in the place of everything but the title, is what
+either opens on the first time, where there is a translation to choose and
+nothing has chosen yet: each language under its own name, the system's
+picked. The answer is `[launcher] language` in the settings file, and
+Interface Language on the System page changes it later.
+
 The game then runs in a process of its own (`program --play`), which the
 launcher's process waits for: the runtime opens the first window of its
 process, as it always has, and what the game prints goes where the launcher's
@@ -165,11 +171,16 @@ off and try it out.
 | `<PREFIX>_SETUP_ADD=<path>` | Adds a file or folder as the setup's buttons would. |
 | `<PREFIX>_SETUP_AUTO=<n>` | Presses the primary button of the setup's next n pages. With `<PREFIX>_LAUNCHER_AUTO=quit` as well, the page an install ends on is closed once saved, and the launcher behind it quits: the test ends by itself. |
 | `<PREFIX>_SETUP_GRAB=<prefix>` | Every page of the setup saved as `<prefix>_<n>.png`. |
-| `<PREFIX>_LAUNCHER_OPEN=settings[:<n>]`, `update` or `credits` | Opens a panel of the launcher at start; n is the settings page, from 0. |
+| `<PREFIX>_LAUNCHER_OPEN=settings[:<n>]`, `update`, `credits` or `language` | Opens a panel of the launcher at start; n is the settings page, from 0. `language` is the first start's Language page, whatever has been chosen; in the setup too, where it is the first of the pages `<PREFIX>_SETUP_AUTO` presses through. |
 | `<PREFIX>_LAUNCHER_KEYS=Down,Space,...` | Presses those keys, one every 12 frames: Up, Down, Left, Right, Space, Enter, Esc, Tab, L1, R1. |
 | `<PREFIX>_LAUNCHER_GRAB=<prefix>` | The launcher saved as `<prefix>_0.png` once it has settled. |
 | `<PREFIX>_LAUNCHER_AUTO=quit`, `play` or `update` | Closes the launcher once it has settled, presses Play, or installs the update the check finds; the program an update restarts closes by itself, without a check of its own. |
 | `<PREFIX>_UPDATE_AS`, `_UPDATE_API`, `_UPDATE_ZIP` | The updater's: `src/update/update.h`. |
+
+The Language page is not shown to a window that one of these switches drives
+or hides (it would have nobody to answer it): such a run is in the language
+`PS2X_UI_LANGUAGE` names, else the settings file's, else the system's. A test
+that reads the windows' text sets `PS2X_UI_LANGUAGE=en`.
 
 ## Fonts
 

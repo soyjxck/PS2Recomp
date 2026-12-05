@@ -7,7 +7,8 @@
 //
 // It looks as the launcher does (ui/look.h): the title and the steps on the
 // left, the page in a panel on the right. Its sentences are in the player's
-// language where there is a catalogue for it (runtime/ps2_lang.h).
+// language where there is a catalogue for it (runtime/ps2_lang.h), and on a
+// new install the first thing it asks is which (ui/pages.h, LanguagePage).
 //
 // Tests: <ENVIRONMENT>_SETUP_ADD=<path> adds a file or folder as the buttons
 // would; <ENVIRONMENT>_SETUP_AUTO=<n> presses the primary button of the next n
@@ -713,6 +714,22 @@ namespace ps2x::launcher
                 backdrop(shared.art, shared.artShown(), 1.0f);
                 beginWindow("##setup");
                 title();
+                // The first start's question, in the place of all else. For a
+                // test it is one of the pages: saved, and answered as it
+                // stands by the press that would have been the next page's.
+                if (shared.language.open)
+                {
+                    const bool press = autoLeft > 0 && stepFrames >= kGrabAt + 5;
+                    if (shared.language.draw(*this, press))
+                    {
+                        if (press)
+                            --autoLeft;
+                        go(step); // the page behind it opens as new
+                    }
+                    ImGui::End();
+                    toastDraw();
+                    return kGoOn;
+                }
                 steps();
 
                 const auto [head, sub] = heading();

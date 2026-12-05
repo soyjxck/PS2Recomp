@@ -24,7 +24,8 @@
 // it (runtime/ps2_lang.h): tr() where it is drawn, so that the Settings'
 // Interface Language changes the window at once. The settings' lines, the
 // key bindings and the game's credits are kept in English and looked up as
-// they are drawn.
+// they are drawn. The first start asks which language (ui/pages.h,
+// LanguagePage), in the place of everything but the title.
 //
 // Tests: <ENVIRONMENT>_LAUNCHER_OPEN=settings[:<n>]|update|credits opens a
 // panel at start (n: the settings page, from 0); <ENVIRONMENT>_LAUNCHER_GRAB=<prefix>
@@ -1132,9 +1133,19 @@ namespace ps2x::launcher
                 int restart = kGoOn;
                 pollUpdate(&restart);
 
-                backdrop(shared.art, shared.artShown(), panelIn());
+                backdrop(shared.art, shared.artShown(), shared.language.open ? 1.0f : panelIn());
                 beginWindow("##launcher");
                 title();
+                // The first start's question, in the place of all else: the
+                // Settings' line then shows what was answered.
+                if (shared.language.open)
+                {
+                    if (shared.language.draw(*this))
+                        values[kLanguageKey] = shared.language.chosen;
+                    ImGui::End();
+                    toastDraw();
+                    return testStep(restart);
+                }
                 int result = menu();
                 if (const int chosen = footer(); chosen != kGoOn)
                     result = chosen;
