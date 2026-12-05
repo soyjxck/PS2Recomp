@@ -489,13 +489,11 @@ namespace
     }
 
     // ---- Emulated time -------------------------------------------------------
-    // The scheduler's clock is its own; what it publishes for the debugger is
-    // the one way to read it.
+    // The scheduler's clock, read where it is moved: on the thread that runs
+    // the guest's code, as every call that comes here does.
     uint64_t cycleNow(PS2Runtime *runtime)
     {
-        EeScheduler &scheduler = runtime->eeScheduler();
-        scheduler.publishSnapshot();
-        return scheduler.snapshot().eeCycle;
+        return runtime->eeScheduler().eeCycle();
     }
 
     // ---- Recording -------------------------------------------------------------

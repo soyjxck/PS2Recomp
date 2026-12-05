@@ -374,6 +374,11 @@ public:
     [[nodiscard]] EeKernelSnapshot snapshot() const;
     void publishSnapshot();
 
+    // The EE's clock: the cycles gone by since reset. For the thread that
+    // is running guest code (it is the one that moves the clock); any other
+    // reads snapshot().eeCycle.
+    [[nodiscard]] uint64_t eeCycle() const noexcept { return m_eeCycle; }
+
 private:
     struct ScheduledEvent
     {
