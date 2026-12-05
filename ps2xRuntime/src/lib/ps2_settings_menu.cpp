@@ -2,6 +2,7 @@
 #include "runtime/ps2_audio_output.h"
 #include "runtime/ps2_display_mode.h"
 #include "runtime/ps2_input.h"
+#include "runtime/ps2_lang.h"
 #include "runtime/ps2_settings.h"
 #include "runtime/ps2_settings_store.h"
 #include "runtime/ps2_video.h"
@@ -17,6 +18,11 @@
 
 // The settings menu's lines and what the pad does to them. See
 // runtime/ps2_settings_menu.h; the drawing is ps2_settings_menu_ui.cpp.
+//
+// The lines' words are kept in English, as they are written here and as a
+// game hands its own over, and put into the player's language where the menu
+// is described (runtime/ps2_lang.h): TR_NOOP marks them for the list the
+// translators get.
 
 namespace
 {
@@ -134,17 +140,19 @@ namespace
         if (all.runtimeRows)
             return;
         all.runtimeRows = true;
-        const char *page = "Graphics";
+        const char *page = TR_NOOP("Graphics");
         std::vector<ps2x::SettingRow> rows;
         {
             ps2x::SettingRow row;
             row.page = page;
             row.key = "display.fullscreen";
             row.environment = "PS2X_FULLSCREEN";
-            row.label = "Display Mode";
-            row.description = "A window, the whole screen without a frame (borderless), or the screen taken over (full screen). "
-                              "F11 switches as well.";
-            row.choices = {{"off", "Window"}, {"borderless", "Borderless"}, {"exclusive", "Full Screen"}};
+            row.label = TR_NOOP("Display Mode");
+            row.description = TR_NOOP("A window, the whole screen without a frame (borderless), or the screen taken "
+                                      "over (full screen). F11 switches as well.");
+            row.choices = {{"off", TR_NOOP("Window")},
+                           {"borderless", TR_NOOP("Borderless")},
+                           {"exclusive", TR_NOOP("Full Screen")}};
             row.apply = [](const std::string &value)
             { ps2x::setDisplayMode(ps2x::displayModeFrom(value.c_str(), ps2x::DisplayMode::Window)); };
             row.current = []
@@ -156,8 +164,8 @@ namespace
             row.page = page;
             row.key = "display.window";
             row.environment = "PS2X_WINDOW";
-            row.label = "Window Size";
-            row.description = "The size of the window when the game is not on the whole screen.";
+            row.label = TR_NOOP("Window Size");
+            row.description = TR_NOOP("The size of the window when the game is not on the whole screen.");
             row.choices = {{"960x540", "960 x 540"},     {"1280x720", "1280 x 720"},   {"1600x900", "1600 x 900"},
                            {"1920x1080", "1920 x 1080"}, {"2560x1440", "2560 x 1440"}, {"3840x2160", "3840 x 2160"}};
             row.otherwise = 1;
@@ -175,10 +183,10 @@ namespace
             row.page = page;
             row.key = "display.vsync";
             row.environment = "PS2X_VSYNC";
-            row.label = "V-Sync";
-            row.description = "Shows each picture on the screen's refresh, so that it is never torn. Off shows it as "
-                              "soon as it is drawn.";
-            row.choices = {{"off", "Off"}, {"on", "On"}};
+            row.label = TR_NOOP("V-Sync");
+            row.description = TR_NOOP("Shows each picture on the screen's refresh, so that it is never torn. Off shows it as "
+                                      "soon as it is drawn.");
+            row.choices = {{"off", TR_NOOP("Off")}, {"on", TR_NOOP("On")}};
             row.apply = [](const std::string &value) { ps2x::video::setVSync(value == "on"); };
             row.current = [] { return std::string(ps2x::video::vsync() ? "on" : "off"); };
             rows.push_back(std::move(row));
@@ -188,8 +196,8 @@ namespace
             row.page = page;
             row.key = "display.aspect";
             row.environment = "PS2X_ASPECT";
-            row.label = "Aspect Ratio";
-            row.description = "The shape of the picture.";
+            row.label = TR_NOOP("Aspect Ratio");
+            row.description = TR_NOOP("The shape of the picture.");
             row.choices = {{"4:3", "4:3"}, {"16:9", "16:9"}, {"16:10", "16:10"}, {"21:9", "21:9"}};
             row.apply = [](const std::string &)
             {
@@ -204,10 +212,10 @@ namespace
             row.page = page;
             row.key = "display.resolution";
             row.environment = "PS2X_GS_SCALE";
-            row.label = "Resolution";
-            row.description = "How many times the game's own resolution the picture is drawn at. 3x suits a "
-                              "1080p screen, 4x 1440p and 6x 4K. The higher ones need a strong graphics card: "
-                              "lower it if the game slows down.";
+            row.label = TR_NOOP("Resolution");
+            row.description = TR_NOOP("How many times the game's own resolution the picture is drawn at. 3x suits a "
+                                      "1080p screen, 4x 1440p and 6x 4K. The higher ones need a strong graphics card: "
+                                      "lower it if the game slows down.");
             row.choices = {{"1", "1x (PlayStation 2)"}, {"2", "2x"}, {"3", "3x"}, {"4", "4x"},
                            {"5", "5x"}, {"6", "6x"}, {"7", "7x"}, {"8", "8x"}};
             rows.push_back(std::move(row));
@@ -217,10 +225,10 @@ namespace
             row.page = page;
             row.key = "display.fields";
             row.environment = "PS2X_GS_FIELDS";
-            row.label = "Interlacing";
-            row.description = "Whole frames are steady and twice as detailed. Fields are the half pictures a "
-                              "television was sent, their lines doubled.";
-            row.choices = {{"whole", "Whole Frames"}, {"double", "Fields"}};
+            row.label = TR_NOOP("Interlacing");
+            row.description = TR_NOOP("Whole frames are steady and twice as detailed. Fields are the half pictures a "
+                                      "television was sent, their lines doubled.");
+            row.choices = {{"whole", TR_NOOP("Whole Frames")}, {"double", TR_NOOP("Fields")}};
             rows.push_back(std::move(row));
         }
         {
@@ -228,9 +236,9 @@ namespace
             row.page = page;
             row.key = "display.filter";
             row.environment = "PS2X_FILTER";
-            row.label = "Scaling";
-            row.description = "How the picture is scaled up to the window: smooth, or with its pixels sharp.";
-            row.choices = {{"linear", "Smooth"}, {"nearest", "Sharp"}};
+            row.label = TR_NOOP("Scaling");
+            row.description = TR_NOOP("How the picture is scaled up to the window: smooth, or with its pixels sharp.");
+            row.choices = {{"linear", TR_NOOP("Smooth")}, {"nearest", TR_NOOP("Sharp")}};
             row.apply = [](const std::string &value) { ps2x::setDisplayFilter(value != "nearest"); };
             rows.push_back(std::move(row));
         }
@@ -241,9 +249,9 @@ namespace
             row.page = page;
             row.key = "display.api";
             row.environment = "PS2X_GRAPHICS_API";
-            row.label = "Graphics API";
-            row.description = "What the picture is drawn through. Each draws the same picture: "
-                              "try another if one has trouble with your graphics card.";
+            row.label = TR_NOOP("Graphics API");
+            row.description = TR_NOOP("What the picture is drawn through. Each draws the same picture: "
+                                      "try another if one has trouble with your graphics card.");
             row.choices = {{"opengl", "OpenGL"}};
             if (ps2x::video::available(ps2x::video::Api::Direct3D12))
                 row.choices.push_back({"d3d12", "Direct3D 12"});
@@ -256,21 +264,21 @@ namespace
             row.page = page;
             row.key = "display.perf_overlay";
             row.environment = "PS2X_PERF_OVERLAY";
-            row.label = "Performance Overlay";
-            row.description = "A small read-out in the top left corner: the frames shown each second, and the game's "
-                              "speed in percent of full speed.";
-            row.choices = {{"off", "Off"}, {"on", "On"}};
+            row.label = TR_NOOP("Performance Overlay");
+            row.description = TR_NOOP("A small read-out in the top left corner: the frames shown each second, and the game's "
+                                      "speed in percent of full speed.");
+            row.choices = {{"off", TR_NOOP("Off")}, {"on", TR_NOOP("On")}};
             row.apply = [](const std::string &value) { ps2x::setPerformanceOverlay(value == "on"); };
             rows.push_back(std::move(row));
         }
         {
             ps2x::SettingRow row;
-            row.page = "Sound";
+            row.page = TR_NOOP("Sound");
             row.key = "audio.volume";
             row.environment = "PS2X_VOLUME";
-            row.label = "Volume";
-            row.description = "How loud the game is.";
-            row.choices = {{"0", "Off"},  {"10", "10%"}, {"20", "20%"}, {"30", "30%"}, {"40", "40%"},  {"50", "50%"},
+            row.label = TR_NOOP("Volume");
+            row.description = TR_NOOP("How loud the game is.");
+            row.choices = {{"0", TR_NOOP("Off")},  {"10", "10%"}, {"20", "20%"}, {"30", "30%"}, {"40", "40%"},  {"50", "50%"},
                            {"60", "60%"}, {"70", "70%"}, {"80", "80%"}, {"90", "90%"}, {"100", "100%"}};
             row.otherwise = 10;
             row.apply = [](const std::string &value)
@@ -279,20 +287,20 @@ namespace
         }
         {
             ps2x::SettingRow row;
-            row.page = "Controls";
+            row.page = TR_NOOP("Controls");
             row.key = "input.mouse_look";
-            row.label = "Mouse Camera";
-            row.description = "The mouse moves the camera (the right stick) while the keyboard is in use.";
-            row.choices = {{"on", "On"}, {"off", "Off"}};
+            row.label = TR_NOOP("Mouse Camera");
+            row.description = TR_NOOP("The mouse moves the camera (the right stick) while the keyboard is in use.");
+            row.choices = {{"on", TR_NOOP("On")}, {"off", TR_NOOP("Off")}};
             row.apply = [](const std::string &value) { ps2xInputSetMouseLook(value == "on"); };
             rows.push_back(std::move(row));
         }
         {
             ps2x::SettingRow row;
-            row.page = "Controls";
+            row.page = TR_NOOP("Controls");
             row.key = "input.mouse_sensitivity";
-            row.label = "Mouse Sensitivity";
-            row.description = "How far a movement of the mouse turns the camera.";
+            row.label = TR_NOOP("Mouse Sensitivity");
+            row.description = TR_NOOP("How far a movement of the mouse turns the camera.");
             row.choices = {{"0.5", "50%"},   {"0.75", "75%"}, {"1.0", "100%"}, {"1.25", "125%"},
                            {"1.5", "150%"}, {"2.0", "200%"}, {"3.0", "300%"}};
             row.otherwise = 2;
@@ -302,13 +310,13 @@ namespace
         }
         {
             ps2x::SettingRow row;
-            row.page = "Controls";
+            row.page = TR_NOOP("Controls");
             row.key = "input.deadzone";
             row.environment = "PS2X_DEADZONE";
-            row.label = "Stick Dead Zone";
-            row.description = "How far a controller's sticks are pushed before they count, for a stick that drifts: "
-                              "that much from the centre reads as the centre. Off reads them as they are.";
-            row.choices = {{"0", "Off"},   {"5", "5%"},   {"10", "10%"}, {"15", "15%"},
+            row.label = TR_NOOP("Stick Dead Zone");
+            row.description = TR_NOOP("How far a controller's sticks are pushed before they count, for a stick that drifts: "
+                                      "that much from the centre reads as the centre. Off reads them as they are.");
+            row.choices = {{"0", TR_NOOP("Off")},   {"5", "5%"},   {"10", "10%"}, {"15", "15%"},
                            {"20", "20%"}, {"25", "25%"}, {"30", "30%"}};
             row.apply = [](const std::string &value) { ps2xInputSetDeadZone(static_cast<float>(std::atof(value.c_str()))); };
             rows.push_back(std::move(row));
@@ -319,15 +327,33 @@ namespace
         std::vector<ps2x::SettingRow> behind;
         {
             ps2x::SettingRow row;
-            row.page = "System";
+            row.page = TR_NOOP("System");
             row.key = "system.unfocused";
             row.environment = "PS2X_UNFOCUSED";
-            row.label = "When Unfocused";
-            row.description = "What the game does while its window is in the background: keeps running, plays on "
-                              "without sound, or waits, silent, until its window is in front again.";
-            row.choices = {{"run", "Keep Running"}, {"mute", "Mute"}, {"pause", "Pause"}};
+            row.label = TR_NOOP("When Unfocused");
+            row.description = TR_NOOP("What the game does while its window is in the background: keeps running, plays on "
+                                      "without sound, or waits, silent, until its window is in front again.");
+            row.choices = {{"run", TR_NOOP("Keep Running")}, {"mute", TR_NOOP("Mute")}, {"pause", TR_NOOP("Pause")}};
             row.apply = [](const std::string &value)
             { g_away.store(awayFrom(value.c_str()), std::memory_order_relaxed); };
+            behind.push_back(std::move(row));
+        }
+        // The language of this menu, the launcher and the setup
+        // (runtime/ps2_lang.h): a line only where there is a translation to
+        // choose, each under its own name.
+        if (const std::vector<ps2x::UiLanguage> languages = ps2x::uiLanguages(); !languages.empty())
+        {
+            ps2x::SettingRow row;
+            row.page = TR_NOOP("System");
+            row.key = "launcher.language";
+            row.environment = "PS2X_UI_LANGUAGE";
+            row.label = TR_NOOP("Interface Language");
+            row.description = TR_NOOP("The language of the launcher, the setup and the settings menu; the game's own "
+                                      "text is not changed. Auto follows the system's language.");
+            row.choices = {{"auto", TR_NOOP("Auto")}, {"en", "English"}};
+            for (const ps2x::UiLanguage &language : languages)
+                row.choices.push_back({language.code, language.name});
+            row.apply = [](const std::string &value) { ps2x::setUiLanguage(value); };
             behind.push_back(std::move(row));
         }
         // In front of what a game has added already (or behind it), and not
@@ -447,7 +473,8 @@ namespace
                 all.unsaved = false;
             else
             {
-                all.notice = std::string(ps2x::settingsPath()) + " could not be written: the changes last until the game is closed";
+                all.notice = ps2x::trf("{1} could not be written: the changes last until the game is closed",
+                                       ps2x::settingsPath());
                 all.noticeUntil = now + 8.0;
             }
         }
@@ -459,13 +486,14 @@ namespace
         static const struct
         {
             const char *label, *name;
-        } names[] = {{"UP", "Up"},       {"DN", "Down"},   {"LT", "Left"},      {"RT", "Right"},      {"SPC", "Space"},
-                     {"ENT", "Enter"},   {"ESC", "Esc"},   {"TAB", "Tab"},      {"BKS", "Backspace"}, {"SHF", "Shift"},
-                     {"CTL", "Ctrl"},    {"ALT", "Alt"},   {"LMB", "Left Click"}, {"RMB", "Right Click"},
-                     {"MMB", "Middle Click"}};
+        } names[] = {{"UP", TR_NOOP("Up")},           {"DN", TR_NOOP("Down")},         {"LT", TR_NOOP("Left")},
+                     {"RT", TR_NOOP("Right")},        {"SPC", TR_NOOP("Space")},       {"ENT", TR_NOOP("Enter")},
+                     {"ESC", TR_NOOP("Esc")},         {"TAB", TR_NOOP("Tab")},         {"BKS", TR_NOOP("Backspace")},
+                     {"SHF", TR_NOOP("Shift")},       {"CTL", TR_NOOP("Ctrl")},        {"ALT", TR_NOOP("Alt")},
+                     {"LMB", TR_NOOP("Left Click")},  {"RMB", TR_NOOP("Right Click")}, {"MMB", TR_NOOP("Middle Click")}};
         for (const auto &name : names)
             if (label == name.label)
-                return name.name;
+                return ps2x::tr(name.name);
         return label.empty() ? "-" : label;
     }
 
@@ -479,13 +507,16 @@ namespace
     std::string keysFor()
     {
         const int device = ps2xInputDevice();
+        // TRANSLATORS: The line at the foot of the settings menu in the game: which keys do what. {1} to {7}
+        // are keys' names. It has one line's room: keep the words short.
         if (device < 0)
-            return keyName(kUp) + " / " + keyName(kDown) + "  Select      " + keyName(kLeft) + " / " + keyName(kRight) +
-                   "  Change      " + keyName(kL1) + " / " + keyName(kR1) + "  Page      " + keyName(kCircle) +
-                   " or F2  Close";
+            return ps2x::trf("{1} / {2}  Select      {3} / {4}  Change      {5} / {6}  Page      {7} or F2  Close",
+                             keyName(kUp), keyName(kDown), keyName(kLeft), keyName(kRight), keyName(kL1), keyName(kR1),
+                             keyName(kCircle));
         const bool xbox = xboxPad();
-        return std::string("D-Pad  Select and Change      ") + (xbox ? "LB / RB" : "L1 / R1") + "  Page      " +
-               (xbox ? "B" : "Circle") + "  Close";
+        // TRANSLATORS: The same line for a controller: {1} is its two shoulder buttons, {2} the button that closes.
+        return ps2x::trf("D-Pad  Select and Change      {1}  Page      {2}  Close", xbox ? "LB / RB" : "L1 / R1",
+                         xbox ? "B" : ps2x::tr("Circle"));
     }
 
     // Cross or circle as the device in use has it, for a sentence: the key
@@ -496,7 +527,7 @@ namespace
             return keyName(button);
         if (xboxPad())
             return button == kCross ? "A" : "B";
-        return button == kCross ? "Cross" : "Circle";
+        return button == kCross ? ps2x::tr("Cross") : ps2x::tr("Circle");
     }
 
     void describe(Menu &all, double now)
@@ -518,38 +549,43 @@ namespace
             }
             else if (all.begun >= 0.0 && now - all.begun < kStartNotice && !scripted())
             {
-                state.notice = "F2 or L3 + R3: Settings";
+                state.notice = ps2x::tr("F2 or L3 + R3: Settings");
                 state.noticeStrength = static_cast<float>(std::min({1.0, (now - all.begun) * 2.0, kStartNotice - (now - all.begun)}));
             }
             return;
         }
-        state.pages = pagesOf(all);
-        all.page = std::min(all.page, state.pages.empty() ? 0u : state.pages.size() - 1u);
+        // The pages are told apart by their English names; the menu shows
+        // them in the player's language, as it does every line's words.
+        const std::vector<std::string> pages = pagesOf(all);
+        state.pages.clear();
+        for (const std::string &page : pages)
+            state.pages.emplace_back(ps2x::tr(page.c_str()));
+        all.page = std::min(all.page, pages.empty() ? 0u : pages.size() - 1u);
         state.page = all.page;
-        const std::vector<Row *> rows = state.pages.empty() ? std::vector<Row *>() : rowsOf(all, state.pages[all.page]);
+        const std::vector<Row *> rows = pages.empty() ? std::vector<Row *>() : rowsOf(all, pages[all.page]);
         all.line = std::min(all.line, rows.size() + 1u); // two more: the lines that restore and that quit
         state.line = all.line;
         for (const Row *row : rows)
         {
             ps2x::SettingsMenuLine line;
-            line.label = row->row.label;
-            line.value = row->shown >= 0 ? row->row.choices[static_cast<size_t>(row->shown)].text
-                                         : "Custom (" + row->other + ")";
+            line.label = ps2x::tr(row->row.label.c_str());
+            line.value = row->shown >= 0 ? ps2x::tr(row->row.choices[static_cast<size_t>(row->shown)].text.c_str())
+                                         : ps2x::trf("Custom ({1})", row->other);
             line.before = row->shown != 0;
             line.after = row->shown < 0 || row->shown + 1 < static_cast<int>(row->row.choices.size());
             line.waits = !row->row.apply && row->shown != row->running;
             state.lines.push_back(std::move(line));
         }
         ps2x::SettingsMenuLine restore;
-        restore.label = "Restore Defaults";
+        restore.label = ps2x::tr("Restore Defaults");
         state.lines.push_back(std::move(restore));
         // Quit to Desktop: once pressed it is a question, with No and Yes
         // for its values.
         ps2x::SettingsMenuLine quit;
-        quit.label = all.asking ? "Quit to Desktop?" : "Quit to Desktop";
+        quit.label = all.asking ? ps2x::tr("Quit to Desktop?") : ps2x::tr("Quit to Desktop");
         if (all.asking)
         {
-            quit.value = all.answer ? "Yes" : "No";
+            quit.value = all.answer ? ps2x::tr("Yes") : ps2x::tr("No");
             quit.before = all.answer;
             quit.after = !all.answer;
         }
@@ -557,19 +593,24 @@ namespace
         if (all.line < rows.size())
         {
             const Row &row = *rows[all.line];
-            state.description = row.row.description;
+            state.description = ps2x::tr(row.row.description.c_str());
             if (!row.row.apply)
-                state.description += state.description.empty() ? "Takes effect the next time the game starts."
-                                                               : " Takes effect the next time the game starts.";
+            {
+                if (!state.description.empty())
+                    state.description += " ";
+                state.description += ps2x::tr("Takes effect the next time the game starts.");
+            }
         }
         else if (all.line == rows.size())
-            state.description = "Puts every setting on this page back to what it was at first.";
+            state.description = ps2x::tr("Puts every setting on this page back to what it was at first.");
         else if (!all.asking)
-            state.description = "Closes the game: press " + buttonName(kCross) + ", and it asks first. What you did since "
-                                "your last save is lost, as when the window is closed.";
+            state.description = ps2x::trf("Closes the game: press {1}, and it asks first. What you did since your last "
+                                          "save is lost, as when the window is closed.",
+                                          buttonName(kCross));
         else
-            state.description = "Left and right pick No or Yes, " + buttonName(kCross) + " confirms and " +
-                                buttonName(kCircle) + " goes back. What you did since your last save is lost.";
+            state.description = ps2x::trf("Left and right pick No or Yes, {1} confirms and {2} goes back. What you did "
+                                          "since your last save is lost.",
+                                          buttonName(kCross), buttonName(kCircle));
         state.keys = keysFor();
     }
 }
@@ -835,10 +876,12 @@ void ps2x::performanceOverlayFrame(uint64_t vblanks, double vblanksPerSecond)
         const double played = vblanks >= all.overlayVBlanks && vblanksPerSecond > 0.0
                                   ? static_cast<double>(vblanks - all.overlayVBlanks) / vblanksPerSecond
                                   : 0.0;
-        char text[64];
-        std::snprintf(text, sizeof(text), "%.0f fps   %.0f%% speed", static_cast<double>(all.overlayFrames) / took,
-                      played / took * 100.0);
-        all.state.overlay = text;
+        char frames[32], speed[32];
+        std::snprintf(frames, sizeof(frames), "%.0f", static_cast<double>(all.overlayFrames) / took);
+        std::snprintf(speed, sizeof(speed), "%.0f", played / took * 100.0);
+        // TRANSLATORS: The performance read-out in the corner of the game's window: {1} frames a second, the
+        // game at {2} percent of full speed.
+        all.state.overlay = ps2x::trf("{1} fps   {2}% speed", frames, speed);
     }
     all.overlaySince = now;
     all.overlayVBlanks = vblanks;

@@ -1,3 +1,4 @@
+#include "runtime/ps2_lang.h"
 #include "runtime/ps2_settings_menu.h"
 #include "runtime/ps2_video.h"
 
@@ -6,6 +7,11 @@
 // same at any size. Built with the debug windows, whose library it uses; it
 // draws on that library's foreground list and has no window of its own, so
 // it takes no input and nothing of the debug windows' state.
+//
+// Its words come in the player's language (runtime/ps2_lang.h), and other
+// languages' are longer than the English the panel was laid out for: a line
+// that would run out of its room is drawn smaller, down to about three
+// quarters of its size.
 
 #if defined(PS2X_ENABLE_DEBUG_UI) && !defined(PLATFORM_VITA)
 
@@ -40,7 +46,11 @@ namespace
 #else
         candidates = {"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf",
                       "/usr/share/fonts/dejavu/DejaVuSans.ttf",
-                      "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"};
+                      "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+                      "/usr/share/fonts/liberation/LiberationSans-Regular.ttf",
+                      "/usr/share/fonts/noto/NotoSans-Regular.ttf",
+                      "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+                      "/usr/share/fonts/google-noto/NotoSans-Regular.ttf"};
 #endif
         for (const std::string &candidate : candidates)
             if (FileExists(candidate.c_str()))
@@ -75,6 +85,23 @@ namespace
             list->AddText(font, height, at, colour, text.c_str(), text.c_str() + text.size(), wrap);
         }
 
+        // The height to draw `text` at for it to be no wider than `room`:
+        // `height`, or less for a line too long, down to 0.72 of it.
+        float fitted(float height, const std::string &text, float room) const
+        {
+            const float width = size(height, text).x;
+            return width <= room || width <= 0.0f ? height : std::max(height * 0.72f, height * room / width);
+        }
+
+        // And for a paragraph wrapped at `wrap` to be no taller than `room`.
+        float fittedWrapped(float height, const std::string &text, float wrap, float room) const
+        {
+            float fits = height;
+            while (fits > height * 0.72f && size(fits, text, wrap).y > room)
+                fits -= height * 0.04f;
+            return fits;
+        }
+
         // A small arrow-head pointing left (-1) or right (1), its middle at `at`.
         void arrow(ImVec2 at, float reach, int towards, ImU32 colour) const
         {
@@ -103,7 +130,7 @@ namespace
     void drawOverlay(const Pen &pen, const std::string &text, float unit)
     {
         const float height = 15.0f * unit;
-        const ImVec2 usual = pen.size(height, "000 fps   000% speed");
+        const ImVec2 usual = pen.size(height, ps2x::trf("{1} fps   {2}% speed", "000", "000"));
         const float width = std::max(usual.x, pen.size(height, text).x);
         const ImVec2 at(14.0f * unit, 12.0f * unit);
         const ImVec2 pad(8.0f * unit, 4.0f * unit);
@@ -113,8 +140,54 @@ namespace
     }
 }
 
+namespace
+{
+    // Has the face every letter of `text`? The system's faces listed above
+    // have Latin, Cyrillic and Greek; the library's own, which stands in
+    // where none of them is found, has Latin only.
+    bool canDraw(ImFont *font, const char *text)
+    {
+        for (const unsigned char *at = reinterpret_cast<const unsigned char *>(text); *at;)
+        {
+            unsigned int letter = *at++;
+            int more = letter >= 0xF0u ? 3 : letter >= 0xE0u ? 2 : letter >= 0xC0u ? 1 : 0;
+            if (more)
+                letter &= 0x3Fu >> more;
+            for (; more > 0 && (*at & 0xC0u) == 0x80u; --more)
+                letter = (letter << 6) | (*at++ & 0x3Fu);
+            if (letter >= 0x80u && letter <= 0xFFFFu && !font->IsGlyphInFont(static_cast<ImWchar>(letter)))
+                return false;
+        }
+        return true;
+    }
+
+    // The menu's heading in the language in use; in English, and the
+    // language put back to English for this run, where the face cannot draw
+    // that language. Looked at again only when the language has changed.
+    const char *headingFor(ImFont *font)
+    {
+        static const char *checked = nullptr;
+        const char *heading = ps2x::tr("Settings");
+        if (heading == checked)
+            return heading;
+        if (!canDraw(font, heading) || !canDraw(font, ps2x::tr("Restore Defaults")))
+        {
+            std::fprintf(stderr,
+                         "[lang] the settings menu's font has no letters for the language in use (%s): the menu is in "
+                         "English. PS2X_UI_FONT names a font file that has them.\n",
+                         ps2x::uiLanguage().c_str());
+            ps2x::setUiLanguage("en");
+            heading = ps2x::tr("Settings");
+        }
+        checked = heading;
+        return heading;
+    }
+}
+
 void ps2xSetupSettingsMenuUi()
 {
+    // The face is drawn from as its letters are asked for, at the size they
+    // are asked for in: Cyrillic and accented letters need no list here.
     const std::string file = fontFile();
     if (!file.empty())
         g_font = ImGui::GetIO().Fonts->AddFontFromFileTTF(file.c_str(), 20.0f);
@@ -127,6 +200,9 @@ void ps2xDrawSettingsMenu(const ps2x::SettingsMenuState &menu)
         return;
     const float unit = std::clamp(screen.y / 720.0f, 0.6f, 4.0f);
     const Pen pen{ImGui::GetForegroundDrawList(), g_font ? g_font : ImGui::GetFont()};
+    // What `menu` says was put into words before the face was looked at: a
+    // language it cannot draw shows from the next frame, in English.
+    const char *heading = headingFor(pen.font);
     // Under the menu when that is open, and dimmed with the picture.
     if (!menu.overlay.empty())
         drawOverlay(pen, menu.overlay, unit);
@@ -151,19 +227,27 @@ void ps2xDrawSettingsMenu(const ps2x::SettingsMenuState &menu)
 
     // The heading, and the pages beside it.
     float y = corner.y + pad * 0.85f;
-    pen.text(title, ImVec2(left, y), kTitle, "Settings");
+    pen.text(title, ImVec2(left, y), kTitle, heading);
     {
+        // The pages' names, drawn smaller and closer where they would run
+        // into the heading.
+        float across = 0.0f;
+        for (const std::string &page : menu.pages)
+            across += pen.size(body, page).x + 26.0f * unit;
+        const float room = right - left - pen.size(title, heading).x - 4.0f * unit;
+        const float scale = across <= room || across <= 0.0f ? 1.0f : std::max(0.72f, room / across);
+        const float name = body * scale;
         float x = right;
         for (size_t n = menu.pages.size(); n-- > 0;)
         {
-            const ImVec2 size = pen.size(body, menu.pages[n]);
+            const ImVec2 size = pen.size(name, menu.pages[n]);
             x -= size.x;
-            const float top = y + title - body - 2.0f * unit;
-            pen.text(body, ImVec2(x, top), n == menu.page ? kTitle : kDim, menu.pages[n]);
+            const float top = y + title - name - 2.0f * unit;
+            pen.text(name, ImVec2(x, top), n == menu.page ? kTitle : kDim, menu.pages[n]);
             if (n == menu.page)
                 pen.list->AddRectFilled(ImVec2(x, top + size.y + 4.0f * unit), ImVec2(x + size.x, top + size.y + 6.5f * unit),
                                         kAccent, 1.0f * unit);
-            x -= 26.0f * unit;
+            x -= 26.0f * unit * scale;
         }
     }
     y += title + 16.0f * unit;
@@ -172,10 +256,13 @@ void ps2xDrawSettingsMenu(const ps2x::SettingsMenuState &menu)
 
     // From the bottom: which buttons do what, and the picked line's words.
     const float keysTop = bottom - small;
-    pen.text(small, ImVec2(left, keysTop), kKeys, menu.keys);
+    const float keysHeight = pen.fitted(small, menu.keys, right - left);
+    pen.text(keysHeight, ImVec2(left, keysTop + (small - keysHeight) * 0.5f), kKeys, menu.keys);
     const float wordsHeight = body * 1.3f * 2.0f;
     const float wordsTop = keysTop - 14.0f * unit - wordsHeight;
-    pen.text(body * 0.92f, ImVec2(left, wordsTop), kDim, menu.description, right - left);
+    // Three lines of the words still clear the line of keys below them.
+    pen.text(pen.fittedWrapped(body * 0.92f, menu.description, right - left, body * 0.92f * 3.0f + 1.0f),
+             ImVec2(left, wordsTop), kDim, menu.description, right - left);
     const float ruleY = wordsTop - 12.0f * unit;
     pen.list->AddLine(ImVec2(left, ruleY), ImVec2(right, ruleY), kRule, 1.0f * unit);
 
@@ -207,15 +294,20 @@ void ps2xDrawSettingsMenu(const ps2x::SettingsMenuState &menu)
                                     ImVec2(left - 9.0f * unit, top + rowHeight - 7.0f * unit), kAccent, 1.5f * unit);
         }
         const bool does = line.value.empty();
-        pen.text(body, ImVec2(left + 4.0f * unit, middle - body * 0.5f), does && !picked ? kDim : picked ? kTitle : kText,
-                 line.label);
+        const float labelHeight =
+            pen.fitted(body, line.label, (does ? right : valuesLeft - 8.0f * unit) - (left + 4.0f * unit));
+        pen.text(labelHeight, ImVec2(left + 4.0f * unit, middle - labelHeight * 0.5f),
+                 does && !picked ? kDim : picked ? kTitle : kText, line.label);
         if (does)
             continue;
-        const std::string value = line.waits ? line.value + "  (next start)" : line.value;
-        const ImVec2 size = pen.size(body, value);
-        pen.text(body, ImVec2((valuesLeft + valuesRight - size.x) * 0.5f, middle - body * 0.5f),
-                 line.waits ? kWaits : picked ? kTitle : kText, value);
         const float reach = 8.0f * unit;
+        // TRANSLATORS: After a value of the settings menu in the game that is in force only from the next
+        // start: {1} is the value. Keep it short.
+        const std::string value = line.waits ? ps2x::trf("{1}  (next start)", line.value) : line.value;
+        const float valueHeight = pen.fitted(body, value, valuesRight - valuesLeft - 4.0f * reach);
+        const ImVec2 size = pen.size(valueHeight, value);
+        pen.text(valueHeight, ImVec2((valuesLeft + valuesRight - size.x) * 0.5f, middle - valueHeight * 0.5f),
+                 line.waits ? kWaits : picked ? kTitle : kText, value);
         pen.arrow(ImVec2(valuesLeft + reach, middle), reach, -1, line.before ? (picked ? kAccent : kDim) : kFaint & 0x60FFFFFFu);
         pen.arrow(ImVec2(valuesRight - reach, middle), reach, 1, line.after ? (picked ? kAccent : kDim) : kFaint & 0x60FFFFFFu);
     }

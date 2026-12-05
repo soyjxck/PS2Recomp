@@ -23,6 +23,15 @@
 // is drawn with the debug windows' library, so a build without
 // PS2X_ENABLE_DEBUG_UI has none, and a run driven by PS2X_PAD_SCRIPT has
 // none either.
+//
+// A line's words - its page, its label, its description and its choices'
+// texts - are given in English, and pages are told apart by their English
+// names. The menu, and a launcher that lists the same lines, show them in
+// the player's language where a catalogue has them (runtime/ps2_lang.h; a
+// game marks its own with TR_NOOP("...") for the translators' list) and as
+// they are given where none has. Where there is a translation to choose,
+// the System page has a line for the language, [launcher] language
+// (PS2X_UI_LANGUAGE).
 
 #include <cstddef>
 #include <cstdint>
@@ -35,7 +44,7 @@ namespace ps2x
     struct SettingChoice
     {
         std::string value; // as the settings file has it
-        std::string text;  // as the menu shows it
+        std::string text;  // as the menu shows it, in English
     };
 
     // One line of the menu: a setting and the values to choose from.
@@ -90,7 +99,7 @@ namespace ps2x
     // menu (a key binding).
     std::string settingShipped(const std::string &key);
 
-    // The menu as it is to be drawn.
+    // The menu as it is to be drawn: its words in the player's language.
     struct SettingsMenuLine
     {
         std::string label;

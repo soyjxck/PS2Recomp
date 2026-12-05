@@ -1,6 +1,7 @@
 #include "runtime/ps2_pad.h"
 #include "runtime/ps2_input.h"
 #include "runtime/ps2_input_bindings.h"
+#include "runtime/ps2_lang.h" // TR_NOOP
 #include "runtime/ps2_settings.h"
 #include "runtime/ps2_video.h"
 #include "ps2_host_backend.h"
@@ -161,32 +162,34 @@ namespace
     }
 
     // What [input] binds, with the keys each has when the file says nothing:
-    // see runtime/ps2_input_bindings.h.
+    // see runtime/ps2_input_bindings.h. The labels are English, marked for
+    // the translators' list (runtime/ps2_lang.h): a settings page puts them
+    // into the player's language as it shows them.
     constexpr Ps2xInputBinding kBindings[] = {
-        {"cross", "Cross", "space, x"},
-        {"circle", "Circle", "c, escape"},
-        {"square", "Square", "mouse1, z, kp0"},
-        {"triangle", "Triangle", "mouse2, v, kp1"},
+        {"cross", TR_NOOP("Cross"), "space, x"},
+        {"circle", TR_NOOP("Circle"), "c, escape"},
+        {"square", TR_NOOP("Square"), "mouse1, z, kp0"},
+        {"triangle", TR_NOOP("Triangle"), "mouse2, v, kp1"},
         {"l1", "L1", "q"},
         {"r1", "R1", "e"},
         {"l2", "L2", "lshift"},
         {"r2", "R2", "rshift, f"},
         {"l3", "L3", "none"},
         {"r3", "R3", "mouse3"},
-        {"start", "Start", "enter"},
-        {"select", "Select", "tab"},
-        {"up", "D-Pad Up", "up"},
-        {"down", "D-Pad Down", "down"},
-        {"left", "D-Pad Left", "left"},
-        {"right", "D-Pad Right", "right"},
-        {"stick_up", "Left Stick Up", "w"},
-        {"stick_down", "Left Stick Down", "s"},
-        {"stick_left", "Left Stick Left", "a"},
-        {"stick_right", "Left Stick Right", "d"},
-        {"look_up", "Right Stick Up", "none"},
-        {"look_down", "Right Stick Down", "none"},
-        {"look_left", "Right Stick Left", "none"},
-        {"look_right", "Right Stick Right", "none"},
+        {"start", TR_NOOP("Start"), "enter"},
+        {"select", TR_NOOP("Select"), "tab"},
+        {"up", TR_NOOP("D-Pad Up"), "up"},
+        {"down", TR_NOOP("D-Pad Down"), "down"},
+        {"left", TR_NOOP("D-Pad Left"), "left"},
+        {"right", TR_NOOP("D-Pad Right"), "right"},
+        {"stick_up", TR_NOOP("Left Stick Up"), "w"},
+        {"stick_down", TR_NOOP("Left Stick Down"), "s"},
+        {"stick_left", TR_NOOP("Left Stick Left"), "a"},
+        {"stick_right", TR_NOOP("Left Stick Right"), "d"},
+        {"look_up", TR_NOOP("Right Stick Up"), "none"},
+        {"look_down", TR_NOOP("Right Stick Down"), "none"},
+        {"look_left", TR_NOOP("Right Stick Left"), "none"},
+        {"look_right", TR_NOOP("Right Stick Right"), "none"},
     };
 
     bool keyDown(int key)
@@ -247,7 +250,9 @@ namespace
         }
     }
 
-    // A key as a sentence can name it: see runtime/ps2_input.h.
+    // A key as a sentence can name it: see runtime/ps2_input.h. In English,
+    // as a game writes it into its own text; marked for the translators'
+    // list, for a settings page that shows it in the player's language.
     std::string keyName(int key)
     {
         if ((key >= KEY_A && key <= KEY_Z) || (key >= KEY_ZERO && key <= KEY_NINE) || (key >= KEY_F1 && key <= KEY_F12))
@@ -256,38 +261,38 @@ namespace
             return "Numpad " + std::to_string(key - KEY_KP_0);
         switch (key)
         {
-        case kMouseBase + MOUSE_BUTTON_LEFT: return "Left Mouse Button";
-        case kMouseBase + MOUSE_BUTTON_RIGHT: return "Right Mouse Button";
-        case kMouseBase + MOUSE_BUTTON_MIDDLE: return "Middle Mouse Button";
-        case kMouseBase + MOUSE_BUTTON_SIDE: return "Mouse Button 4";
-        case kMouseBase + MOUSE_BUTTON_EXTRA: return "Mouse Button 5";
-        case KEY_SPACE: return "Space";
-        case KEY_ENTER: return "Enter";
-        case KEY_TAB: return "Tab";
-        case KEY_ESCAPE: return "Escape";
-        case KEY_BACKSPACE: return "Backspace";
-        case KEY_UP: return "Up Arrow";
-        case KEY_DOWN: return "Down Arrow";
-        case KEY_LEFT: return "Left Arrow";
-        case KEY_RIGHT: return "Right Arrow";
-        case KEY_LEFT_SHIFT: return "Left Shift";
-        case KEY_RIGHT_SHIFT: return "Right Shift";
-        case KEY_LEFT_CONTROL: return "Left Ctrl";
-        case KEY_RIGHT_CONTROL: return "Right Ctrl";
-        case KEY_LEFT_ALT: return "Left Alt";
-        case KEY_RIGHT_ALT: return "Right Alt";
-        case KEY_INSERT: return "Insert";
-        case KEY_DELETE: return "Delete";
-        case KEY_HOME: return "Home";
-        case KEY_END: return "End";
-        case KEY_PAGE_UP: return "Page Up";
-        case KEY_PAGE_DOWN: return "Page Down";
-        case KEY_COMMA: return "Comma";
-        case KEY_PERIOD: return "Period";
-        case KEY_SLASH: return "Slash";
-        case KEY_SEMICOLON: return "Semicolon";
-        case KEY_MINUS: return "Minus";
-        case KEY_EQUAL: return "Equals";
+        case kMouseBase + MOUSE_BUTTON_LEFT: return TR_NOOP("Left Mouse Button");
+        case kMouseBase + MOUSE_BUTTON_RIGHT: return TR_NOOP("Right Mouse Button");
+        case kMouseBase + MOUSE_BUTTON_MIDDLE: return TR_NOOP("Middle Mouse Button");
+        case kMouseBase + MOUSE_BUTTON_SIDE: return TR_NOOP("Mouse Button 4");
+        case kMouseBase + MOUSE_BUTTON_EXTRA: return TR_NOOP("Mouse Button 5");
+        case KEY_SPACE: return TR_NOOP("Space");
+        case KEY_ENTER: return TR_NOOP("Enter");
+        case KEY_TAB: return TR_NOOP("Tab");
+        case KEY_ESCAPE: return TR_NOOP("Escape");
+        case KEY_BACKSPACE: return TR_NOOP("Backspace");
+        case KEY_UP: return TR_NOOP("Up Arrow");
+        case KEY_DOWN: return TR_NOOP("Down Arrow");
+        case KEY_LEFT: return TR_NOOP("Left Arrow");
+        case KEY_RIGHT: return TR_NOOP("Right Arrow");
+        case KEY_LEFT_SHIFT: return TR_NOOP("Left Shift");
+        case KEY_RIGHT_SHIFT: return TR_NOOP("Right Shift");
+        case KEY_LEFT_CONTROL: return TR_NOOP("Left Ctrl");
+        case KEY_RIGHT_CONTROL: return TR_NOOP("Right Ctrl");
+        case KEY_LEFT_ALT: return TR_NOOP("Left Alt");
+        case KEY_RIGHT_ALT: return TR_NOOP("Right Alt");
+        case KEY_INSERT: return TR_NOOP("Insert");
+        case KEY_DELETE: return TR_NOOP("Delete");
+        case KEY_HOME: return TR_NOOP("Home");
+        case KEY_END: return TR_NOOP("End");
+        case KEY_PAGE_UP: return TR_NOOP("Page Up");
+        case KEY_PAGE_DOWN: return TR_NOOP("Page Down");
+        case KEY_COMMA: return TR_NOOP("Comma");
+        case KEY_PERIOD: return TR_NOOP("Period");
+        case KEY_SLASH: return TR_NOOP("Slash");
+        case KEY_SEMICOLON: return TR_NOOP("Semicolon");
+        case KEY_MINUS: return TR_NOOP("Minus");
+        case KEY_EQUAL: return TR_NOOP("Equals");
         default: return "";
         }
     }

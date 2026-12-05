@@ -139,6 +139,7 @@ also be given as its environment variable, which wins over the file.
 | Mouse Sensitivity | `[input] mouse_sensitivity` | | `1.0` is the default. |
 | Stick Dead Zone | `[input] deadzone` | `PS2X_DEADZONE` | Percent of a controller stick's travel that reads as the centre, `0` to `90`; the menu offers `0` (off, the default) to `30` in fives. Both sticks. |
 | When Unfocused | `[system] unfocused` | `PS2X_UNFOCUSED` | What the game does while its window is in the background (another in front, or minimised): `run` (the default) plays on, `mute` plays on without sound, `pause` waits, silent, until the window is in front again. |
+| Interface Language | `[launcher] language` | `PS2X_UI_LANGUAGE` | The language of the menu, the launcher and the setup: `auto` (the system's, the default), `en`, or the code of a catalogue in the `lang` folder beside the program (`ru`, `es`, `fr`). The line is there only while there is a catalogue. |
 
 V-Sync off is what each graphics API did before there was a setting: OpenGL
 swaps with an interval of 0, Direct3D 12 presents with a sync interval of 0,
@@ -171,6 +172,22 @@ it plays: the system's volume and mixer are left alone. `pause` holds the game
 the way the open menu does, and when the window is in front again the pad is
 at rest until every button has been let go. A run driven by `PS2X_PAD_SCRIPT`
 plays on whatever is set.
+
+The menu's words are in the player's language where there is a catalogue for
+it (`runtime/ps2_lang.h`; "Languages" in `ps2xLauncher/Readme.md` has where
+catalogues are read from, the tool that keeps them, and how a game ships its
+own). Lines are still added in English, their pages told apart by their
+English names, and looked up as the menu is described: a game that knows
+nothing of translations has its lines shown as it wrote them, and with no
+catalogue to read everything is as it was. Interface Language, on the System
+page, changes the menu as it is picked. The face the menu is drawn with is
+the system's (Segoe UI, San Francisco, DejaVu Sans and the like, or the file
+`PS2X_UI_FONT` names), each of which has Latin, Cyrillic and Greek; with only
+the debug library's own face, a language that face cannot draw is put back
+to English for the run. Another language's words are longer than the English
+the panel was laid out for: the pages' names beside the heading, a line's
+name and value, the words under the lines and the keys at the foot are drawn
+smaller, down to about three quarters, where they would run out of room.
 
 Each page of the menu ends with two lines that do something when cross is
 pressed on them. Restore Defaults puts the page back to what the game's
