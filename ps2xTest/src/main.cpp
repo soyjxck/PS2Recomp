@@ -1,4 +1,5 @@
 #include "MiniTest.h"
+#include "runtime/ps2_lang.h"
 #include <cstdlib>
 #include <iostream>
 
@@ -6,6 +7,7 @@ void register_code_generator_tests();
 void register_r5900_decoder_tests();
 void register_elf_analyzer_tests();
 void register_pad_input_tests();
+void register_ps2_lang_tests();
 void register_ps2_settings_store_tests();
 void register_ps2_runtime_io_tests();
 void register_ps2_runtime_kernel_tests();
@@ -29,11 +31,16 @@ void reset_ps2_test_function_table();
 int main()
 {
     MiniTest::BeforeEach(reset_ps2_test_function_table);
+    // The tests read the sentences the launcher's code says as it wrote them:
+    // in English, whatever the system's language is and whatever catalogues
+    // lie where the tests are started.
+    ps2x::setUiLanguage("en");
 
     register_code_generator_tests();
     register_r5900_decoder_tests();
     register_elf_analyzer_tests();
     register_pad_input_tests();
+    register_ps2_lang_tests();
     register_ps2_settings_store_tests();
     register_ps2_runtime_io_tests();
     register_ps2_runtime_kernel_tests();

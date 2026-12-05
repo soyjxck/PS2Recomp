@@ -457,6 +457,7 @@ add_library(ps2_runtime STATIC
     src/lib/gs/gs_worker.cpp
     src/lib/vu/vu1_worker.cpp
     src/lib/ps2_iop_host.cpp
+    src/lib/ps2_lang.cpp
     src/lib/ps2_memory.cpp
     src/lib/ps2_pad.cpp
     src/lib/ps2_settings_menu.cpp
@@ -824,6 +825,12 @@ target_link_libraries(ps2_runtime PUBLIC ps2_host_backend ffmpeg ps2_iop)
 # (dladdr, ps2_crash_report.cpp): a library of its own on some systems.
 if(CMAKE_DL_LIBS AND NOT WIN32)
     target_link_libraries(ps2_runtime PUBLIC ${CMAKE_DL_LIBS})
+endif()
+# The language of the launcher, the setup and the settings menu
+# (ps2_lang.cpp) follows the system's, which a Mac tells through Core
+# Foundation.
+if(APPLE)
+    target_link_libraries(ps2_runtime PUBLIC "-framework CoreFoundation")
 endif()
 
 # Direct3D 12 and Vulkan beside OpenGL (display.api, ps2_video.h).
