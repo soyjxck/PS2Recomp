@@ -475,6 +475,20 @@ add_library(ps2_runtime STATIC
     src/lib/games_database.cpp
 )
 
+# What the start-up check tells a player whose processor has no AVX2 to do
+# (ps2_host_cpu.cpp), in place of the advice to rebuild, which is for someone
+# who builds. A port that ships a build for such processors
+# (-DPS2X_X86_AVX2=OFF) names it here, before add_subdirectory: a sentence
+# that follows "this build needs a CPU with AVX2 and FMA (...); ", such as
+# where that download is. Plain text: no double quote, no semicolon. Told to
+# the one file that says it.
+set(PS2X_NO_AVX2_BUILD "" CACHE STRING
+    "What to do on a CPU without AVX2, as the start-up check says it: a port's build for older processors")
+if(PS2X_NO_AVX2_BUILD)
+    set_property(SOURCE src/lib/ps2_host_cpu.cpp APPEND PROPERTY
+        COMPILE_DEFINITIONS "PS2X_NO_AVX2_BUILD=\"${PS2X_NO_AVX2_BUILD}\"")
+endif()
+
 # Keep the VU execution loop and its arithmetic helpers visible to the optimizer.
 set_target_properties(ps2_runtime PROPERTIES UNITY_BUILD ON UNITY_BUILD_MODE GROUP)
 set_source_files_properties(

@@ -13,6 +13,18 @@
 #define PS2X_HOST_CPU_NEEDS_AVX2 0
 #endif
 
+// What there is to do about it. Someone who builds can build without AVX2; a
+// player cannot, so a port that ships a build for older processors says where
+// it is: CMake's PS2X_NO_AVX2_BUILD, a sentence that takes the place of the
+// advice to rebuild.
+#if defined(PS2X_NO_AVX2_BUILD)
+#define PS2X_HOST_CPU_ADVICE PS2X_NO_AVX2_BUILD
+#define PS2X_HOST_OS_ADVICE PS2X_NO_AVX2_BUILD
+#else
+#define PS2X_HOST_CPU_ADVICE "rebuild with -DPS2X_X86_AVX2=OFF for this processor"
+#define PS2X_HOST_OS_ADVICE "rebuild with -DPS2X_X86_AVX2=OFF"
+#endif
+
 namespace
 {
 #if PS2X_HOST_CPU_NEEDS_AVX2
@@ -56,8 +68,7 @@ const char *ps2xHostCpuProblem()
     cpuid(0, 0, regs);
     const uint32_t maxLeaf = regs[0];
     if (maxLeaf < 7)
-        return "this build needs a CPU with AVX2 and FMA (Intel Haswell, AMD Zen or later); "
-               "rebuild with -DPS2X_X86_AVX2=OFF for this processor";
+        return "this build needs a CPU with AVX2 and FMA (Intel Haswell, AMD Zen or later); " PS2X_HOST_CPU_ADVICE;
     cpuid(1, 0, regs);
     const bool fma = (regs[2] & (1u << 12)) != 0;
     const bool osxsave = (regs[2] & (1u << 27)) != 0;
@@ -65,11 +76,10 @@ const char *ps2xHostCpuProblem()
     cpuid(7, 0, regs);
     const bool avx2 = (regs[1] & (1u << 5)) != 0;
     if (!fma || !avx || !avx2)
-        return "this build needs a CPU with AVX2 and FMA (Intel Haswell, AMD Zen or later); "
-               "rebuild with -DPS2X_X86_AVX2=OFF for this processor";
+        return "this build needs a CPU with AVX2 and FMA (Intel Haswell, AMD Zen or later); " PS2X_HOST_CPU_ADVICE;
     if (!osxsave || (xgetbv0() & 0x6u) != 0x6u)
         return "this build needs AVX2, which the operating system has not enabled for programs "
-               "(XMM and YMM state are not saved); rebuild with -DPS2X_X86_AVX2=OFF";
+               "(XMM and YMM state are not saved); " PS2X_HOST_OS_ADVICE;
 #endif
     return nullptr;
 }

@@ -51,7 +51,10 @@ The translated code is very literal, with each MIPS instruction mapping to a C++
 * x86-64: a CPU with AVX2 and FMA (Intel Haswell, AMD Zen or later); the
   runtime is compiled for them by default and says so at start-up on an
   older processor. `-DPS2X_X86_AVX2=OFF` builds for those without the
-  vector paths, much slower.
+  vector paths, much slower. A port that ships such a build as well names
+  it in `PS2X_NO_AVX2_BUILD` (a sentence, such as where the download is):
+  the start-up message then tells a player that, in place of the advice to
+  rebuild.
 
 ### Build
 
