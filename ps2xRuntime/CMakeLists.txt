@@ -489,6 +489,36 @@ enable_language(C)
 set_source_files_properties(src/lib/ps2_achievements_rcheevos.c PROPERTIES
     INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/third_party/rcheevos/include")
 
+# Another launcher's achievements, RecompLauncher's Recomp Achievements: with
+# the folder of that library here (the one that holds its sdk folder), an
+# unlock is also told to the launcher that started the game
+# (ps2_achievements_recomplauncher.cpp). Empty, the default, builds none of
+# it: the library's licence is its own (free in a game, not in a launcher)
+# and is not this project's, so a build has it only where whoever builds has
+# read that licence and wants it. Its rules are checked by the rcheevos above,
+# the revision that library carries itself.
+set(PS2X_RL_ACHIEVEMENTS_SDK "" CACHE PATH
+    "The folder of the Recomp Achievements library (it holds sdk/), to tell RecompLauncher of unlocks; empty for none")
+if(PS2X_RL_ACHIEVEMENTS_SDK)
+    if(NOT EXISTS "${PS2X_RL_ACHIEVEMENTS_SDK}/sdk/include/rl_achievements.h")
+        message(FATAL_ERROR "PS2X_RL_ACHIEVEMENTS_SDK: no sdk/include/rl_achievements.h in ${PS2X_RL_ACHIEVEMENTS_SDK}")
+    endif()
+    target_sources(ps2_runtime PRIVATE
+        src/lib/ps2_achievements_recomplauncher.cpp
+        "${PS2X_RL_ACHIEVEMENTS_SDK}/sdk/src/rl_achievements.c"
+        "${PS2X_RL_ACHIEVEMENTS_SDK}/sdk/third_party/cjson/cJSON.c")
+    set_source_files_properties(src/lib/ps2_achievements_recomplauncher.cpp PROPERTIES
+        INCLUDE_DIRECTORIES "${PS2X_RL_ACHIEVEMENTS_SDK}/sdk/include"
+        COMPILE_DEFINITIONS PS2X_RL_ACHIEVEMENTS=1)
+    set_source_files_properties("${PS2X_RL_ACHIEVEMENTS_SDK}/sdk/src/rl_achievements.c" PROPERTIES
+        INCLUDE_DIRECTORIES "${PS2X_RL_ACHIEVEMENTS_SDK}/sdk/include;${PS2X_RL_ACHIEVEMENTS_SDK}/sdk/third_party/cjson;${CMAKE_CURRENT_SOURCE_DIR}/third_party/rcheevos/include"
+        COMPILE_DEFINITIONS "_CRT_SECURE_NO_WARNINGS")
+    set_property(SOURCE src/lib/ps2_achievements.cpp APPEND PROPERTY COMPILE_DEFINITIONS PS2X_RL_ACHIEVEMENTS=1)
+    if(WIN32)
+        target_link_libraries(ps2_runtime PUBLIC ws2_32) # its channel to the launcher
+    endif()
+endif()
+
 # What the start-up check tells a player whose processor has no AVX2 to do
 # (ps2_host_cpu.cpp), in place of the advice to rebuild, which is for someone
 # who builds. A port that ships a build for such processors

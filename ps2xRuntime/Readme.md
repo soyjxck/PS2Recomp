@@ -297,7 +297,13 @@ that does not parse.
 
 **In CMake.** rcheevos is C: `src/lib/ps2_achievements_rcheevos.c` takes its
 sources in by their place in the tree and is the one file that needs
-rcheevos' include folder, which it is given by itself.
+rcheevos' include folder, which it is given by itself. With
+`-DPS2X_RL_ACHIEVEMENTS_SDK=<folder>`, the folder of RecompLauncher's Recomp
+Achievements library (the one holding `sdk/`), unlocks are also told to that
+launcher when it started the game
+(`src/lib/ps2_achievements_recomplauncher.cpp`, through the `Reporter` of the
+header). That library is not in this tree and has a licence of its own, which
+a port must read before it builds with it; the default build has none of it.
 
 ## Instruction Patching
 You can patch specific instructions in the recompiled code to fix game issues or implement custom behavior.
