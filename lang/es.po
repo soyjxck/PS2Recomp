@@ -1,0 +1,1286 @@
+# PS2Recomp: the text of the launcher, the setup and the settings menu in Spanish.
+# ps2xLauncher/Readme.md ("Languages") says how the file works. Where a sentence is word for
+# word one of Drakengard 3 Recompiled's launcher, its translation is that port's.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: PS2Recomp\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: es\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#. This language's own name, as the list of languages shows it (a German translation has "Deutsch" here).
+msgctxt "language"
+msgid "English"
+msgstr "Español"
+
+#: ps2xLauncher/src/app.cpp
+msgid "Setup could not open its window.\n\nThe game can be installed from a command prompt instead:\n\n{1} --install <the disc's .iso, or the folder holding its files>\n\nIt is installed in {2}"
+msgstr "El instalador no pudo abrir su ventana.\n\nEl juego se puede instalar desde la línea de comandos:\n\n{1} --install <el .iso del disco, o la carpeta que contiene sus archivos>\n\nSe instala en {2}"
+
+#: ps2xLauncher/src/install/install.cpp
+msgid "could not move {1} into place: {2}"
+msgstr "no se pudo mover {1} a su sitio: {2}"
+
+#. What a disc is, after the game's name: "Drakengard 2 (US) SLUS-21373, disc image".
+#: ps2xLauncher/src/install/install.cpp
+msgid "disc image"
+msgstr "imagen de disco"
+
+#: ps2xLauncher/src/install/install.cpp
+msgid "folder"
+msgstr "carpeta"
+
+#. A disc that was checked, on the command line: the game's name, its region, its serial, "disc image" or "folder", and how much installing it writes.
+#: ps2xLauncher/src/install/install.cpp
+msgid "{1} ({2}) {3}, {4} ({5} GB to install)"
+msgstr "{1} ({2}) {3}, {4} ({5} GB por instalar)"
+
+#: ps2xLauncher/src/install/install.cpp
+msgid "{1} ({2}) {3}, {4}"
+msgstr "{1} ({2}) {3}, {4}"
+
+#: ps2xLauncher/src/install/install.cpp
+msgid "could not create {1}: {2}"
+msgstr "no se pudo crear {1}: {2}"
+
+#: ps2xLauncher/src/install/install.cpp
+msgid "Copying the game"
+msgstr "Copiando el juego"
+
+#: ps2xLauncher/src/install/install.cpp ps2xLauncher/src/install/iso.cpp ps2xLauncher/src/update/zip.cpp
+msgid "cancelled"
+msgstr "cancelado"
+
+#: ps2xLauncher/src/install/install.cpp
+msgid "Finishing"
+msgstr "Finalizando"
+
+#: ps2xLauncher/src/install/install.cpp
+msgid "the copy in {1} does not check out (a failing drive?)"
+msgstr "la copia en {1} no supera la comprobación (¿una unidad defectuosa?)"
+
+#: ps2xLauncher/src/install/install.cpp
+msgid "installing {1} GB into {2} ({3} GB free)"
+msgstr "instalando {1} GB en {2} ({3} GB libres)"
+
+#: ps2xLauncher/src/install/install.cpp
+msgid "not enough space"
+msgstr "no hay espacio suficiente"
+
+#: ps2xLauncher/src/install/install.cpp
+msgid "install failed: {1}"
+msgstr "la instalación falló: {1}"
+
+#: ps2xLauncher/src/install/install.cpp
+msgid "installed"
+msgstr "instalado"
+
+#: ps2xLauncher/src/install/install.cpp
+msgid "Checking your files"
+msgstr "Comprobando tus archivos"
+
+#: ps2xLauncher/src/install/install.cpp
+msgid "The game is not installed yet: choose your {1} disc (an .iso, or the folder holding the disc's files)."
+msgstr "El juego aún no está instalado: elige tu disco de {1} (un .iso o la carpeta que contiene los archivos del disco)."
+
+#: ps2xLauncher/src/install/install.cpp
+msgid "Already installed"
+msgstr "Ya instalado"
+
+#: ps2xLauncher/src/install/install.cpp
+msgid "Not enough free space: the install needs {1} GB and the drive has {2} GB."
+msgstr "No hay espacio suficiente: la instalación necesita {1} GB y la unidad tiene {2} GB libres."
+
+#: ps2xLauncher/src/install/install.cpp
+msgid "The install failed: {1}"
+msgstr "La instalación falló: {1}"
+
+#: ps2xLauncher/src/install/install.cpp
+msgid "The install finished, but the game is not ready to play."
+msgstr "La instalación terminó, pero el juego no está listo para jugar."
+
+#: ps2xLauncher/src/install/install.cpp ps2xLauncher/src/ui/launcher.cpp ps2xLauncher/src/ui/setup.cpp
+msgid "Installed"
+msgstr "Instalado"
+
+#: ps2xLauncher/src/install/iso.cpp
+msgid "the disc image's folders are not those of an ISO 9660 image"
+msgstr "las carpetas de la imagen de disco no son las de una imagen ISO 9660"
+
+#: ps2xLauncher/src/install/iso.cpp
+msgid "the disc image is cut short (an incomplete copy?)"
+msgstr "la imagen de disco está incompleta (¿una copia sin terminar?)"
+
+#: ps2xLauncher/src/install/iso.cpp
+msgid "the disc image has a file split over several extents, which is not supported"
+msgstr "la imagen de disco tiene un archivo dividido en varios fragmentos (extents), lo que no se admite"
+
+#: ps2xLauncher/src/install/iso.cpp
+msgid "the disc image has a file whose name is not one a PlayStation 2 disc has"
+msgstr "la imagen de disco tiene un archivo cuyo nombre no es propio de un disco de PlayStation 2"
+
+#: ps2xLauncher/src/install/iso.cpp
+msgid "the disc image could not be opened"
+msgstr "no se pudo abrir la imagen de disco"
+
+#: ps2xLauncher/src/install/iso.cpp
+msgid "the disc image is cut short (an incomplete copy?): {1} runs past its end"
+msgstr "la imagen de disco está incompleta (¿una copia sin terminar?): {1} se sale de su final"
+
+#: ps2xLauncher/src/install/iso.cpp
+msgid "this is not an ISO 9660 disc image (a .bin/.cue or compressed image has to be converted to .iso)"
+msgstr "no es una imagen de disco ISO 9660 (una imagen .bin/.cue o comprimida debe convertirse a .iso)"
+
+#: ps2xLauncher/src/install/iso.cpp
+msgid "there is no SYSTEM.CNF in this folder: choose the folder that holds the disc's files"
+msgstr "no hay SYSTEM.CNF en esta carpeta: elige la carpeta que contiene los archivos del disco"
+
+#: ps2xLauncher/src/install/iso.cpp
+msgid "the folder could not be read: {1}"
+msgstr "no se pudo leer la carpeta: {1}"
+
+#: ps2xLauncher/src/install/iso.cpp
+msgid "there is no such file or folder"
+msgstr "no existe ese archivo o carpeta"
+
+#: ps2xLauncher/src/install/iso.cpp
+msgid "this is not a PlayStation 2 game disc (it has no SYSTEM.CNF that boots a game)"
+msgstr "no es un disco de juego de PlayStation 2 (no tiene un SYSTEM.CNF que arranque un juego)"
+
+#: ps2xLauncher/src/install/iso.cpp
+msgid "this is {1}, not {2} ({3}) {4}. Only that release is supported."
+msgstr "es {1}, no {2} ({3}) {4}. Solo se admite esa versión."
+
+#: ps2xLauncher/src/install/iso.cpp
+msgid "the disc's {1} could not be read"
+msgstr "no se pudo leer {1} del disco"
+
+#: ps2xLauncher/src/install/iso.cpp
+msgid "this disc's {1} is not the one this build was made from (SHA-1 {2}): another pressing, or a damaged or modified copy"
+msgstr "el {1} de este disco no es aquel con el que se hizo esta compilación (SHA-1 {2}): otra edición, o una copia dañada o modificada"
+
+#: ps2xLauncher/src/install/iso.cpp
+msgid "could not write {1}"
+msgstr "no se pudo escribir {1}"
+
+#: ps2xLauncher/src/install/iso.cpp
+msgid "could not read {1}"
+msgstr "no se pudo leer {1}"
+
+#: ps2xLauncher/src/install/iso.cpp
+msgid "a read failed in {1} (the disc image is cut short?)"
+msgstr "falló una lectura en {1} (¿la imagen de disco está incompleta?)"
+
+#: ps2xLauncher/src/install/iso.cpp
+msgid "a read failed in {1}"
+msgstr "falló una lectura en {1}"
+
+#: ps2xLauncher/src/install/iso.cpp
+msgid "a write failed for {1} (is the drive full?)"
+msgstr "falló una escritura en {1} (¿la unidad está llena?)"
+
+#: ps2xLauncher/src/ui/language.cpp
+msgid "Language"
+msgstr "Idioma"
+
+#: ps2xLauncher/src/ui/language.cpp
+msgid "Choose the launcher's language. You can change it later in Settings."
+msgstr "Elige el idioma del lanzador. Puedes cambiarlo más tarde en Ajustes."
+
+#: ps2xLauncher/src/ui/language.cpp
+msgid "Continue"
+msgstr "Continuar"
+
+#: ps2xLauncher/src/ui/launcher.cpp ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "System"
+msgstr "Sistema"
+
+#: ps2xLauncher/src/ui/launcher.cpp
+msgid "Numpad {1}"
+msgstr "Num. {1}"
+
+#: ps2xLauncher/src/ui/launcher.cpp
+msgid "Launcher at Start"
+msgstr "Lanzador al inicio"
+
+#: ps2xLauncher/src/ui/launcher.cpp
+msgid "Open this each time the game is started. Off, hold Shift while starting it to open this anyway."
+msgstr "Abre este lanzador cada vez que se inicia el juego. Si está en No, mantén pulsada Mayús al iniciarlo para abrirlo igualmente."
+
+#: ps2xLauncher/src/ui/launcher.cpp
+msgid "Open this each time the game is started. Off, start the game with --launcher to open this anyway."
+msgstr "Abre este lanzador cada vez que se inicia el juego. Si está en No, inicia el juego con --launcher para abrirlo igualmente."
+
+#: ps2xLauncher/src/ui/launcher.cpp ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "On"
+msgstr "Sí"
+
+#: ps2xLauncher/src/ui/launcher.cpp ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Off"
+msgstr "No"
+
+#: ps2xLauncher/src/ui/launcher.cpp
+msgid "Check for Updates"
+msgstr "Buscar actualizaciones"
+
+#: ps2xLauncher/src/ui/launcher.cpp
+msgid "Ask GitHub for a newer release when this opens; Update, at the bottom, installs it."
+msgstr "Consulta en GitHub si hay una versión más reciente al abrir el lanzador; Actualizar, abajo, la instala."
+
+#: ps2xLauncher/src/ui/launcher.cpp
+msgid "Could not save {1}"
+msgstr "No se pudo guardar {1}"
+
+#: ps2xLauncher/src/ui/launcher.cpp
+msgid "Saved"
+msgstr "Guardado"
+
+#: ps2xLauncher/src/ui/launcher.cpp ps2xLauncher/src/ui/setup.cpp
+msgid "Play"
+msgstr "Jugar"
+
+#: ps2xLauncher/src/ui/launcher.cpp ps2xRuntime/src/lib/ps2_settings_menu_ui.cpp
+msgid "Settings"
+msgstr "Ajustes"
+
+#: ps2xLauncher/src/ui/launcher.cpp ps2xLauncher/src/ui/setup.cpp
+msgid "Quit"
+msgstr "Salir"
+
+#: ps2xLauncher/src/ui/launcher.cpp
+msgid "Version {1}"
+msgstr "Versión {1}"
+
+#: ps2xLauncher/src/ui/launcher.cpp
+msgid "Update to {1}"
+msgstr "Actualizar a {1}"
+
+#: ps2xLauncher/src/ui/launcher.cpp ps2xLauncher/src/ui/setup.cpp
+msgid "Game Files"
+msgstr "Archivos del juego"
+
+#: ps2xLauncher/src/ui/launcher.cpp
+msgid "Credits"
+msgstr "Créditos"
+
+#: ps2xLauncher/src/ui/launcher.cpp ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Custom ({1})"
+msgstr "Otro ({1})"
+
+#. A small button: one more key for a button of the pad. Also the setup's button that adds the path typed. Keep it short.
+#: ps2xLauncher/src/ui/launcher.cpp ps2xLauncher/src/ui/setup.cpp
+msgid "Add"
+msgstr "Añadir"
+
+#: ps2xLauncher/src/ui/launcher.cpp
+msgid "Reset"
+msgstr "Restablecer"
+
+#: ps2xLauncher/src/ui/launcher.cpp
+msgid "Press a key or a mouse button  ·  Esc cancels"
+msgstr "Pulsa una tecla o un botón del ratón  ·  Esc para cancelar"
+
+#: ps2xLauncher/src/ui/launcher.cpp
+msgid "Not set"
+msgstr "Sin asignar"
+
+#. {1} is a button of the pad ("Cross reset"): its keys are again as they were at first.
+#: ps2xLauncher/src/ui/launcher.cpp
+msgid "{1} reset"
+msgstr "{1}: restablecido"
+
+#: ps2xLauncher/src/ui/launcher.cpp
+msgid "KEYBOARD AND MOUSE"
+msgstr "TECLADO Y RATÓN"
+
+#: ps2xLauncher/src/ui/launcher.cpp
+msgid "Click a row, then press the key or mouse button for it; Add gives it one more. The keys stand for the PlayStation 2 pad's buttons, so the game's own button settings still apply. A controller needs no setting."
+msgstr "Haz clic en una fila y pulsa la tecla o el botón del ratón que quieras asignarle; Añadir le da una más. Las teclas equivalen a los botones del mando de PlayStation 2, así que la configuración de botones del propio juego sigue valiendo. Un mando no necesita ningún ajuste."
+
+#: ps2xLauncher/src/ui/launcher.cpp ps2xRuntime/src/lib/ps2_settings_menu.cpp ps2xRuntime/src/lib/ps2_settings_menu_ui.cpp
+msgid "Restore Defaults"
+msgstr "Restaurar valores predeterminados"
+
+#: ps2xLauncher/src/ui/launcher.cpp
+msgid "Defaults restored"
+msgstr "Valores predeterminados restaurados"
+
+#: ps2xLauncher/src/ui/launcher.cpp
+msgid "Updated from {1} to {2}"
+msgstr "Actualizado de {1} a {2}"
+
+#. {1} is a version ("0.2.0 alpha is out"); Update is the word at the foot of the launcher that opens the Update panel.
+#: ps2xLauncher/src/ui/launcher.cpp
+msgid "{1} is out: Update, at the bottom"
+msgstr "{1} ya está disponible: Actualizar, abajo"
+
+#: ps2xLauncher/src/ui/launcher.cpp
+msgid "Close the launcher and start {1} again to play {2}."
+msgstr "Cierra el lanzador y vuelve a iniciar {1} para jugar con la {2}."
+
+#: ps2xLauncher/src/ui/launcher.cpp
+msgid "{1} of {2} files"
+msgstr "{1} de {2} archivos"
+
+#: ps2xLauncher/src/ui/launcher.cpp
+msgid "Its SHA-256 against the one GitHub lists"
+msgstr "Su SHA-256 frente al que indica GitHub"
+
+#: ps2xLauncher/src/ui/launcher.cpp ps2xLauncher/src/ui/look.cpp
+msgid "{1} of {2}"
+msgstr "{1} de {2}"
+
+#: ps2xLauncher/src/ui/launcher.cpp ps2xLauncher/src/ui/setup.cpp
+msgid "Cancelling..."
+msgstr "Cancelando..."
+
+#: ps2xLauncher/src/ui/launcher.cpp ps2xLauncher/src/ui/setup.cpp
+msgid "Cancel"
+msgstr "Cancelar"
+
+#: ps2xLauncher/src/ui/launcher.cpp
+msgid "The launcher starts again when it is done."
+msgstr "El lanzador se reinicia al terminar."
+
+#: ps2xLauncher/src/ui/launcher.cpp
+msgid "Install Update"
+msgstr "Instalar actualización"
+
+#: ps2xLauncher/src/ui/launcher.cpp
+msgid "Release Page"
+msgstr "Página de la versión"
+
+#: ps2xLauncher/src/ui/launcher.cpp
+msgid "Your game, saves and settings stay as they are. The launcher starts again when it is done."
+msgstr "Tu juego, tus partidas guardadas y tus ajustes no cambian. El lanzador se reinicia al terminar."
+
+#: ps2xLauncher/src/ui/launcher.cpp
+msgid "Released {1}"
+msgstr "Publicada el {1}"
+
+#. Of a release, after its date: how much there is to download ("31 MB download").
+#: ps2xLauncher/src/ui/launcher.cpp
+msgid "{1} download"
+msgstr "descarga de {1}"
+
+#. After that, the version the player has now ("you have 0.1.0 alpha").
+#: ps2xLauncher/src/ui/launcher.cpp
+msgid "you have {1}"
+msgstr "tienes la {1}"
+
+#: ps2xLauncher/src/ui/launcher.cpp
+msgid "Unzip the release from its page into this folder to finish."
+msgstr "Para terminar, descomprime en esta carpeta la versión descargada de su página."
+
+#: ps2xLauncher/src/ui/launcher.cpp
+msgid "Saved to {1} as you change them; used at the next start."
+msgstr "Se guardan en {1} al cambiarlos; se aplican en el próximo inicio."
+
+#: ps2xLauncher/src/ui/launcher.cpp
+msgid "The work this port is built on."
+msgstr "El trabajo sobre el que se construye este port."
+
+#: ps2xLauncher/src/ui/launcher.cpp
+msgid "A newer release of the port, from its GitHub page."
+msgstr "Una versión más reciente del port, desde su página de GitHub."
+
+#: ps2xLauncher/src/ui/launcher.cpp
+msgctxt "heading"
+msgid "Update"
+msgstr "Actualización"
+
+#: ps2xLauncher/src/ui/look.cpp
+msgid "{1} GB"
+msgstr "{1} GB"
+
+#: ps2xLauncher/src/ui/look.cpp
+msgid "{1} MB"
+msgstr "{1} MB"
+
+#: ps2xLauncher/src/ui/look.cpp
+msgid "Starting..."
+msgstr "Iniciando..."
+
+#: ps2xLauncher/src/ui/pick_win.cpp
+msgid "Disc images (*.iso)"
+msgstr "Imágenes de disco (*.iso)"
+
+#: ps2xLauncher/src/ui/pick_win.cpp
+msgid "All files"
+msgstr "Todos los archivos"
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Add your {1} disc image"
+msgstr "Añade la imagen de tu disco de {1}"
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "The folder that holds the disc's files"
+msgstr "La carpeta que contiene los archivos del disco"
+
+#. While a file that was added is looked at; dots follow it.
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Checking"
+msgstr "Comprobando"
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "The {1} release ({2}): an .iso image of the disc, or the folder holding its files."
+msgstr "La versión {1} ({2}): una imagen .iso del disco, o la carpeta que contiene sus archivos."
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "The game disc"
+msgstr "El disco del juego"
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Added"
+msgstr "Añadido"
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Required"
+msgstr "Obligatorio"
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "About {1} GB on the drive the game is installed to."
+msgstr "Unos {1} GB en la unidad donde se instala el juego."
+
+#. The room on a drive, in a small label ("41.3 GB free").
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "{1} free"
+msgstr "{1} libres"
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Unknown"
+msgstr "Desconocido"
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Free space"
+msgstr "Espacio libre"
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Add the disc on the next page to install the game afresh. Your saves and settings are kept."
+msgstr "Añade el disco en la página siguiente para instalar el juego de nuevo. Tus partidas guardadas y tus ajustes se conservan."
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Nothing is changed in what you add. Your saves are kept if you install again."
+msgstr "Lo que añades no se modifica. Tus partidas guardadas se conservan si vuelves a instalar."
+
+#. A folder's path follows, as it does "Installing to ", "From ", "To " and "In ".
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Installed in "
+msgstr "Instalado en "
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Installing to "
+msgstr "Se instalará en "
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Game disc"
+msgstr "Disco del juego"
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Needed"
+msgstr "Falta"
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "{1} · the {2} release"
+msgstr "{1} · la versión {2}"
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Disc image"
+msgstr "Imagen de disco"
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Disc folder"
+msgstr "Carpeta del disco"
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Installed. Add it again to replace it."
+msgstr "Instalado. Vuelve a añadirlo para reemplazarlo."
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Add the .iso with Add File, or the folder holding the disc's files (SYSTEM.CNF, {1}, ...) with Add Folder."
+msgstr "Añade el .iso con Añadir archivo, o la carpeta que contiene los archivos del disco (SYSTEM.CNF, {1}, ...) con Añadir carpeta."
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Enter the path of the .iso, or of the folder holding the disc's files (SYSTEM.CNF, {1}, ...), below."
+msgstr "Escribe abajo la ruta del .iso, o de la carpeta que contiene los archivos del disco (SYSTEM.CNF, {1}, ...)."
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "A file or folder can also be dropped onto this window."
+msgstr "También puedes soltar un archivo o una carpeta sobre esta ventana."
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "The game is installed, and no disc has been added to install it again."
+msgstr "El juego está instalado y no se ha añadido ningún disco para volver a instalarlo."
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Add the game disc first."
+msgstr "Añade primero el disco del juego."
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "From "
+msgstr "Origen: "
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "To "
+msgstr "Destino: "
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Needs {1}; {2} free on the drive."
+msgstr "Se necesitan {1}; hay {2} libres en la unidad."
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Needs {1}."
+msgstr "Se necesitan {1}."
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Not enough space. Free {1} and come back."
+msgstr "No hay espacio suficiente. Libera {1} y vuelve."
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "The installed game is replaced. Your saves and settings are kept."
+msgstr "El juego instalado se reemplaza. Tus partidas guardadas y tus ajustes se conservan."
+
+#. After "1.2 GB of 3.3 GB" while the game is copied: megabytes a second, and the minutes and seconds left. It begins with a space.
+#: ps2xLauncher/src/ui/setup.cpp
+msgid " · {1} MB/s, about {2} min {3} s left"
+msgstr " · {1} MB/s, quedan unos {2} min {3} s"
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "The game"
+msgstr "El juego"
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "In "
+msgstr "En "
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "From now on the game opens on its launcher: Play, the settings and the game's files."
+msgstr "A partir de ahora, el juego se abre en su lanzador: Jugar, los ajustes y los archivos del juego."
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "What was being copied has been removed; the game that was installed is as it was."
+msgstr "Lo que se estaba copiando se ha eliminado; el juego que estaba instalado sigue como estaba."
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "What was being copied has been removed."
+msgstr "Lo que se estaba copiando se ha eliminado."
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "The disc is needed"
+msgstr "Falta el disco"
+
+#: ps2xLauncher/src/ui/setup.cpp ps2xLauncher/src/update/update.cpp
+msgid "Done"
+msgstr "Listo"
+
+#: ps2xLauncher/src/ui/setup.cpp ps2xLauncher/src/update/update.cpp
+msgid "Cancelled"
+msgstr "Cancelado"
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Failed"
+msgstr "Error"
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Welcome"
+msgstr "Bienvenida"
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Game Disc"
+msgstr "Disco del juego"
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgctxt "heading"
+msgid "Install"
+msgstr "Instalación"
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Version {1}  ·  Setup"
+msgstr "Versión {1}  ·  Instalador"
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Add File..."
+msgstr "Añadir archivo..."
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Add Folder..."
+msgstr "Añadir carpeta..."
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "the .iso, or the folder"
+msgstr "el .iso, o la carpeta"
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Close"
+msgstr "Cerrar"
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Next"
+msgstr "Siguiente"
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Back"
+msgstr "Atrás"
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Install"
+msgstr "Instalar"
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "{1} is installed. It can be installed again from your disc."
+msgstr "{1} está instalado. Se puede volver a instalar desde tu disco."
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "{1} installs the game from your own copy of it."
+msgstr "{1} instala el juego a partir de tu propia copia."
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Add your disc. It is checked as it is added."
+msgstr "Añade tu disco. Se comprueba al añadirlo."
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Ready to install."
+msgstr "Todo listo para instalar."
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Nothing new to install."
+msgstr "No hay nada nuevo que instalar."
+
+#: ps2xLauncher/src/ui/setup.cpp ps2xLauncher/src/update/update.cpp
+msgid "Installing"
+msgstr "Instalando"
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "The disc's files are copied; this takes a few minutes."
+msgstr "Se copian los archivos del disco; esto tarda unos minutos."
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "{1} is ready to play."
+msgstr "{1} está listo para jugar."
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Nothing was installed."
+msgstr "No se instaló nada."
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Installation Failed"
+msgstr "Error de instalación"
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Something went wrong while installing."
+msgstr "Algo salió mal durante la instalación."
+
+#: ps2xLauncher/src/update/update.cpp
+msgid "not an https address: {1}"
+msgstr "no es una dirección https: {1}"
+
+#: ps2xLauncher/src/update/update.cpp
+msgid "GitHub could not be reached (error {1})"
+msgstr "no se pudo conectar con GitHub (error {1})"
+
+#: ps2xLauncher/src/update/update.cpp
+msgid "GitHub answered {1}"
+msgstr "GitHub respondió {1}"
+
+#: ps2xLauncher/src/update/update.cpp
+msgid "the download stopped (error {1})"
+msgstr "la descarga se interrumpió (error {1})"
+
+#: ps2xLauncher/src/update/update.cpp
+msgid "could not write the download"
+msgstr "no se pudo escribir la descarga"
+
+#: ps2xLauncher/src/update/update.cpp
+msgid "Downloading"
+msgstr "Descargando"
+
+#: ps2xLauncher/src/update/update.cpp
+msgid "Checking the download"
+msgstr "Comprobando la descarga"
+
+#: ps2xLauncher/src/update/update.cpp
+msgid "Unpacking"
+msgstr "Descomprimiendo"
+
+#: ps2xLauncher/src/update/update.cpp
+msgid "Updates are installed this way on Windows only."
+msgstr "Las actualizaciones solo se instalan así en Windows."
+
+#: ps2xLauncher/src/update/update.cpp
+msgid "Could not make the folder {1}."
+msgstr "No se pudo crear la carpeta {1}."
+
+#: ps2xLauncher/src/update/update.cpp
+msgid "Not enough space on the drive: the update needs about {1} MB while it is installed."
+msgstr "No hay espacio suficiente en la unidad: la actualización necesita unos {1} MB mientras se instala."
+
+#: ps2xLauncher/src/update/update.cpp
+msgid "Could not write {1}."
+msgstr "No se pudo escribir {1}."
+
+#: ps2xLauncher/src/update/update.cpp
+msgid "The download failed: {1}."
+msgstr "La descarga falló: {1}."
+
+#: ps2xLauncher/src/update/update.cpp
+msgid "The download is not the size GitHub lists for it. Nothing was installed."
+msgstr "La descarga no tiene el tamaño que indica GitHub. No se instaló nada."
+
+#: ps2xLauncher/src/update/update.cpp
+msgid "The download does not match the SHA-256 GitHub lists for it. Nothing was installed."
+msgstr "La descarga no coincide con el SHA-256 que indica GitHub. No se instaló nada."
+
+#: ps2xLauncher/src/update/update.cpp
+msgid "The download could not be unpacked: {1}."
+msgstr "No se pudo descomprimir la descarga: {1}."
+
+#: ps2xLauncher/src/update/update.cpp
+msgid "The download names a file outside its folder ({1}). Nothing was installed."
+msgstr "La descarga nombra un archivo fuera de su carpeta ({1}). No se instaló nada."
+
+#: ps2xLauncher/src/update/update.cpp
+msgid "The download has no {1}. Nothing was installed."
+msgstr "La descarga no contiene {1}. No se instaló nada."
+
+#: ps2xLauncher/src/update/update.cpp
+msgid "The download could not be unpacked ({1}): {2}."
+msgstr "No se pudo descomprimir la descarga ({1}): {2}."
+
+#: ps2xLauncher/src/update/update.cpp
+msgid "{1} could not be replaced (is another program using it?). Every file was put back as it was."
+msgstr "No se pudo reemplazar {1} (¿lo está usando otro programa?). Todos los archivos se dejaron como estaban."
+
+#: ps2xLauncher/src/update/update.cpp
+msgid "{1} could not be replaced (is another program using it?). Some files could not be put back: unzip the release over this folder to finish."
+msgstr "No se pudo reemplazar {1} (¿lo está usando otro programa?). Algunos archivos no se pudieron restaurar: para terminar, descomprime la versión sobre esta carpeta."
+
+#: ps2xLauncher/src/update/zip.cpp
+msgid "cannot read the archive"
+msgstr "no se puede leer el archivo comprimido"
+
+#: ps2xLauncher/src/update/zip.cpp
+msgid "not a .zip archive"
+msgstr "no es un archivo .zip"
+
+#: ps2xLauncher/src/update/zip.cpp
+msgid "a ZIP64 archive, which is not read here"
+msgstr "un archivo ZIP64, que aquí no se lee"
+
+#: ps2xLauncher/src/update/zip.cpp
+msgid "the archive is cut short"
+msgstr "el archivo comprimido está incompleto"
+
+#: ps2xLauncher/src/update/zip.cpp
+msgid "the archive's directory is damaged"
+msgstr "el directorio del archivo comprimido está dañado"
+
+#: ps2xLauncher/src/update/zip.cpp
+msgid "an encrypted archive"
+msgstr "un archivo comprimido cifrado"
+
+#: ps2xLauncher/src/update/zip.cpp
+msgid "the archive uses a compression that is not read here ({1})"
+msgstr "el archivo comprimido usa una compresión que aquí no se lee ({1})"
+
+#: ps2xLauncher/src/update/zip.cpp
+msgid "the archive names a file outside its folder"
+msgstr "el archivo comprimido nombra un archivo fuera de su carpeta"
+
+#: ps2xLauncher/src/update/zip.cpp
+msgid "cannot read {1} from the archive"
+msgstr "no se puede leer {1} del archivo comprimido"
+
+#: ps2xLauncher/src/update/zip.cpp
+msgid "cannot write {1}"
+msgstr "no se puede escribir {1}"
+
+#: ps2xLauncher/src/update/zip.cpp
+msgid "disk full or not writable"
+msgstr "disco lleno o sin permiso de escritura"
+
+#: ps2xLauncher/src/update/zip.cpp
+msgid "{1} in the archive is damaged (its checksum does not match)"
+msgstr "{1} del archivo comprimido está dañado (su suma de comprobación no coincide)"
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Cross"
+msgstr "Cruz"
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Circle"
+msgstr "Círculo"
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp
+msgid "Square"
+msgstr "Cuadrado"
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp
+msgid "Triangle"
+msgstr "Triángulo"
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp
+msgid "Start"
+msgstr "Start"
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp
+msgid "Select"
+msgstr "Select"
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp
+msgid "D-Pad Up"
+msgstr "Cruceta arriba"
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp
+msgid "D-Pad Down"
+msgstr "Cruceta abajo"
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp
+msgid "D-Pad Left"
+msgstr "Cruceta izquierda"
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp
+msgid "D-Pad Right"
+msgstr "Cruceta derecha"
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp
+msgid "Left Stick Up"
+msgstr "Stick izquierdo: arriba"
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp
+msgid "Left Stick Down"
+msgstr "Stick izquierdo: abajo"
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp
+msgid "Left Stick Left"
+msgstr "Stick izquierdo: izquierda"
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp
+msgid "Left Stick Right"
+msgstr "Stick izquierdo: derecha"
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp
+msgid "Right Stick Up"
+msgstr "Stick derecho: arriba"
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp
+msgid "Right Stick Down"
+msgstr "Stick derecho: abajo"
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp
+msgid "Right Stick Left"
+msgstr "Stick derecho: izquierda"
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp
+msgid "Right Stick Right"
+msgstr "Stick derecho: derecha"
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp
+msgid "Left Mouse Button"
+msgstr "Clic izquierdo"
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp
+msgid "Right Mouse Button"
+msgstr "Clic derecho"
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp
+msgid "Middle Mouse Button"
+msgstr "Clic central"
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp
+msgid "Mouse Button 4"
+msgstr "Botón del ratón 4"
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp
+msgid "Mouse Button 5"
+msgstr "Botón del ratón 5"
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Space"
+msgstr "Espacio"
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Enter"
+msgstr "Intro"
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Tab"
+msgstr "Tab"
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp
+msgid "Escape"
+msgstr "Escape"
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Backspace"
+msgstr "Retroceso"
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp
+msgid "Up Arrow"
+msgstr "Flecha arriba"
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp
+msgid "Down Arrow"
+msgstr "Flecha abajo"
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp
+msgid "Left Arrow"
+msgstr "Flecha izquierda"
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp
+msgid "Right Arrow"
+msgstr "Flecha derecha"
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp
+msgid "Left Shift"
+msgstr "Mayús izq."
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp
+msgid "Right Shift"
+msgstr "Mayús der."
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp
+msgid "Left Ctrl"
+msgstr "Ctrl izq."
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp
+msgid "Right Ctrl"
+msgstr "Ctrl der."
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp
+msgid "Left Alt"
+msgstr "Alt izq."
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp
+msgid "Right Alt"
+msgstr "Alt der."
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp
+msgid "Insert"
+msgstr "Insert"
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp
+msgid "Delete"
+msgstr "Supr"
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp
+msgid "Home"
+msgstr "Inicio"
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp
+msgid "End"
+msgstr "Fin"
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp
+msgid "Page Up"
+msgstr "Re Pág"
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp
+msgid "Page Down"
+msgstr "Av Pág"
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp
+msgid "Comma"
+msgstr "Coma"
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp
+msgid "Period"
+msgstr "Punto"
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp
+msgid "Slash"
+msgstr "Barra"
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp
+msgid "Semicolon"
+msgstr "Punto y coma"
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp
+msgid "Minus"
+msgstr "Menos"
+
+#: ps2xRuntime/src/lib/ps2_pad.cpp
+msgid "Equals"
+msgstr "Igual"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Graphics"
+msgstr "Gráficos"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Display Mode"
+msgstr "Modo de pantalla"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "A window, the whole screen without a frame (borderless), or the screen taken over (full screen). F11 switches as well."
+msgstr "Una ventana, toda la pantalla sin marco (sin bordes) o la pantalla en exclusiva (pantalla completa). F11 también cambia de modo."
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Window"
+msgstr "Ventana"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Borderless"
+msgstr "Sin bordes"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Full Screen"
+msgstr "Pantalla completa"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Window Size"
+msgstr "Tamaño de la ventana"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "The size of the window when the game is not on the whole screen."
+msgstr "El tamaño de la ventana cuando el juego no ocupa toda la pantalla."
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "V-Sync"
+msgstr "Sincronización vertical"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Shows each picture on the screen's refresh, so that it is never torn. Off shows it as soon as it is drawn."
+msgstr "Muestra cada imagen con el refresco de la pantalla, para que nunca se rompa. En No, se muestra en cuanto está dibujada."
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Aspect Ratio"
+msgstr "Relación de aspecto"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "The shape of the picture."
+msgstr "La forma de la imagen."
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Resolution"
+msgstr "Resolución"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "How many times the game's own resolution the picture is drawn at. 3x suits a 1080p screen, 4x 1440p and 6x 4K. The higher ones need a strong graphics card: lower it if the game slows down."
+msgstr "A cuántas veces la resolución propia del juego se dibuja la imagen. 3x va bien con una pantalla 1080p, 4x con 1440p y 6x con 4K. Los valores altos piden una tarjeta gráfica potente: bájalo si el juego se ralentiza."
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Interlacing"
+msgstr "Entrelazado"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Whole frames are steady and twice as detailed. Fields are the half pictures a television was sent, their lines doubled."
+msgstr "Los fotogramas completos son estables y el doble de detallados. Los campos son las medias imágenes que recibía un televisor, con sus líneas duplicadas."
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Whole Frames"
+msgstr "Fotogramas completos"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Fields"
+msgstr "Campos"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Scaling"
+msgstr "Escalado"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "How the picture is scaled up to the window: smooth, or with its pixels sharp."
+msgstr "Cómo se amplía la imagen hasta la ventana: suavizada, o con sus píxeles nítidos."
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Smooth"
+msgstr "Suave"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Sharp"
+msgstr "Nítido"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Graphics API"
+msgstr "API gráfica"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "What the picture is drawn through. Each draws the same picture: try another if one has trouble with your graphics card."
+msgstr "Con qué se dibuja la imagen. Todas dibujan la misma imagen: prueba otra si alguna da problemas con tu tarjeta gráfica."
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Performance Overlay"
+msgstr "Monitor de rendimiento"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "A small read-out in the top left corner: the frames shown each second, and the game's speed in percent of full speed."
+msgstr "Un pequeño indicador en la esquina superior izquierda: los fotogramas mostrados por segundo y la velocidad del juego en porcentaje de la velocidad normal."
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Sound"
+msgstr "Sonido"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Volume"
+msgstr "Volumen"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "How loud the game is."
+msgstr "El volumen del juego."
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Controls"
+msgstr "Controles"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Mouse Camera"
+msgstr "Cámara con el ratón"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "The mouse moves the camera (the right stick) while the keyboard is in use."
+msgstr "El ratón mueve la cámara (el stick derecho) mientras se usa el teclado."
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Mouse Sensitivity"
+msgstr "Sensibilidad del ratón"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "How far a movement of the mouse turns the camera."
+msgstr "Cuánto gira la cámara con un movimiento del ratón."
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Stick Dead Zone"
+msgstr "Zona muerta de los sticks"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "How far a controller's sticks are pushed before they count, for a stick that drifts: that much from the centre reads as the centre. Off reads them as they are."
+msgstr "Cuánto hay que mover los sticks de un mando para que cuenten, para un stick con deriva: esa distancia desde el centro se lee como el centro. En No, se leen tal cual."
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "When Unfocused"
+msgstr "En segundo plano"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "What the game does while its window is in the background: keeps running, plays on without sound, or waits, silent, until its window is in front again."
+msgstr "Qué hace el juego con su ventana en segundo plano: sigue en marcha, sigue sin sonido o espera, en silencio, hasta que su ventana vuelve a primer plano."
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Keep Running"
+msgstr "Seguir"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Mute"
+msgstr "Silenciar"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Pause"
+msgstr "Pausar"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Interface Language"
+msgstr "Idioma de la interfaz"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "The language of the launcher, the setup and the settings menu; the game's own text is not changed. Auto follows the system's language."
+msgstr "El idioma del lanzador, del instalador y del menú de ajustes; el texto del propio juego no cambia. Auto sigue el idioma del sistema."
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Auto"
+msgstr "Auto"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "{1} could not be written: the changes last until the game is closed"
+msgstr "No se pudo escribir {1}: los cambios duran hasta que se cierre el juego"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Up"
+msgstr "Arriba"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Down"
+msgstr "Abajo"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Left"
+msgstr "Izquierda"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Right"
+msgstr "Derecha"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Esc"
+msgstr "Esc"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Shift"
+msgstr "Mayús"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Ctrl"
+msgstr "Ctrl"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Alt"
+msgstr "Alt"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Left Click"
+msgstr "Clic izq."
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Right Click"
+msgstr "Clic der."
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Middle Click"
+msgstr "Clic central"
+
+#. The line at the foot of the settings menu in the game: which keys do what. {1} to {7} are keys' names. It has one line's room: keep the words short.
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "{1} / {2}  Select      {3} / {4}  Change      {5} / {6}  Page      {7} or F2  Close"
+msgstr "{1} / {2}  Elegir      {3} / {4}  Cambiar      {5} / {6}  Página      {7} o F2  Cerrar"
+
+#. The same line for a controller: {1} is its two shoulder buttons, {2} the button that closes.
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "D-Pad  Select and Change      {1}  Page      {2}  Close"
+msgstr "Cruceta  Elegir y cambiar      {1}  Página      {2}  Cerrar"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "F2 or L3 + R3: Settings"
+msgstr "F2 o L3 + R3: Ajustes"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Quit to Desktop?"
+msgstr "¿Salir al escritorio?"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Quit to Desktop"
+msgstr "Salir al escritorio"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Yes"
+msgstr "Sí"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "No"
+msgstr "No"
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Takes effect the next time the game starts."
+msgstr "Se aplica la próxima vez que se inicie el juego."
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Puts every setting on this page back to what it was at first."
+msgstr "Devuelve todos los ajustes de esta página a como estaban al principio."
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Closes the game: press {1}, and it asks first. What you did since your last save is lost, as when the window is closed."
+msgstr "Cierra el juego: pulsa {1} y antes te pregunta. Lo que hayas hecho desde tu último guardado se pierde, como al cerrar la ventana."
+
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp
+msgid "Left and right pick No or Yes, {1} confirms and {2} goes back. What you did since your last save is lost."
+msgstr "Izquierda y derecha eligen No o Sí, {1} confirma y {2} vuelve atrás. Lo que hayas hecho desde tu último guardado se pierde."
+
+#. The performance read-out in the corner of the game's window: {1} frames a second, the game at {2} percent of full speed.
+#: ps2xRuntime/src/lib/ps2_settings_menu.cpp ps2xRuntime/src/lib/ps2_settings_menu_ui.cpp
+msgid "{1} fps   {2}% speed"
+msgstr "{1} fps   {2}% de velocidad"
+
+#. After a value of the settings menu in the game that is in force only from the next start: {1} is the value. Keep it short.
+#: ps2xRuntime/src/lib/ps2_settings_menu_ui.cpp
+msgid "{1}  (next start)"
+msgstr "{1}  (próximo inicio)"

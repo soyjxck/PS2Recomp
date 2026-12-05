@@ -4,13 +4,17 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <set>
 #include <string>
+#include <utility>
+#include <vector>
 
 // The text in the player's language (ps2_lang.cpp): gettext catalogues read
 // from folders, a sentence looked up by its English, the parts filled in, and
 // which language is used. Each test makes catalogues under codes of its own
 // (a language once read is kept for the run), in a folder that
-// PS2X_LANG_DIR then names.
+// PS2X_LANG_DIR then names. The last ones read the catalogues this library
+// ships, in lang/ beside it.
 
 namespace
 {
@@ -66,6 +70,83 @@ namespace
     const char kListSeparator[] = ":";
 #endif
 
+    // The (context, English) of every entry of a .po or .pot, read apart
+    // from the library's own reader: what that one is checked against.
+    std::vector<std::pair<std::string, std::string>> entriesOf(const fs::path &file)
+    {
+        std::vector<std::pair<std::string, std::string>> entries;
+        std::ifstream in(file, std::ios::binary);
+        std::string line, context, id;
+        std::string *field = nullptr;
+        bool haveId = false;
+        const auto quoted = [](const std::string &from, std::string *to)
+        {
+            const size_t open = from.find('"');
+            for (size_t i = open + 1; open != std::string::npos && i < from.size() && from[i] != '"'; ++i)
+            {
+                if (from[i] == '\\' && i + 1 < from.size())
+                {
+                    const char c = from[++i];
+                    *to += c == 'n' ? '\n' : c == 't' ? '\t' : c;
+                }
+                else
+                    *to += from[i];
+            }
+        };
+        const auto flush = [&]
+        {
+            if (haveId && !id.empty())
+                entries.emplace_back(context, id);
+            context.clear();
+            id.clear();
+            haveId = false;
+            field = nullptr;
+        };
+        while (std::getline(in, line))
+        {
+            while (!line.empty() && (line.back() == '\r' || line.back() == ' '))
+                line.pop_back();
+            if (line.empty())
+                flush();
+            else if (line[0] == '#')
+                continue;
+            else if (line.rfind("msgctxt", 0) == 0)
+                quoted(line, field = &context);
+            else if (line.rfind("msgid_plural", 0) == 0)
+                field = nullptr;
+            else if (line.rfind("msgid", 0) == 0)
+            {
+                haveId = true;
+                quoted(line, field = &id);
+            }
+            else if (line.rfind("msgstr", 0) == 0)
+                field = nullptr;
+            else if (line[0] == '"' && field)
+                quoted(line, field);
+        }
+        flush();
+        return entries;
+    }
+
+    std::set<std::string> placeholdersOf(const std::string &text)
+    {
+        std::set<std::string> found;
+        for (size_t i = 0; i + 2 < text.size(); ++i)
+            if (text[i] == '{' && text[i + 1] >= '0' && text[i + 1] <= '9')
+            {
+                const size_t end = text.find('}', i);
+                if (end != std::string::npos && end - i <= 3)
+                    found.insert(text.substr(i, end - i + 1));
+            }
+        return found;
+    }
+
+    // The folder of catalogues this library ships: lang/, two folders up
+    // from this file's.
+    fs::path shippedCatalogues()
+    {
+        return fs::path(__FILE__).parent_path().parent_path().parent_path() / "lang";
+    }
 }
 
 void register_ps2_lang_tests()
@@ -280,6 +361,59 @@ void register_ps2_lang_tests()
                     name = language.name;
             t.Equals(name, std::string("Merged"), "its name from whichever file gives it");
             ps2x::setUiLanguage("en");
+        });
+
+        tc.Run("the catalogues this library ships are read whole", [](TestCase &t)
+               {
+            const fs::path shipped = shippedCatalogues();
+            setEnvironment("PS2X_LANG_DIR", shipped.string());
+            const std::vector<std::pair<std::string, std::string>> listed = entriesOf(shipped / "ps2x.pot");
+            t.IsTrue(listed.size() > 200, "the list of strings is there: " + shipped.string());
+            const struct
+            {
+                const char *code, *name, *play, *install, *installHeading;
+            } languages[] = {{"ru", "\xD0\xA0\xD1\x83\xD1\x81\xD1\x81\xD0\xBA\xD0\xB8\xD0\xB9",
+                              "\xD0\x98\xD0\xB3\xD1\x80\xD0\xB0\xD1\x82\xD1\x8C",
+                              "\xD0\xA3\xD1\x81\xD1\x82\xD0\xB0\xD0\xBD\xD0\xBE\xD0\xB2\xD0\xB8\xD1\x82\xD1\x8C",
+                              "\xD0\xA3\xD1\x81\xD1\x82\xD0\xB0\xD0\xBD\xD0\xBE\xD0\xB2\xD0\xBA\xD0\xB0"},
+                             {"es", "Espa\xC3\xB1ol", "Jugar", "Instalar", "Instalaci\xC3\xB3n"},
+                             {"fr", "Fran\xC3\xA7" "ais", "Jouer", "Installer", "Installation"}};
+            for (const auto &language : languages)
+            {
+                const std::string code = language.code;
+                t.Equals(ps2x::setUiLanguage(code), code, code + " is there");
+                t.Equals(std::string(ps2x::tr("Play")), std::string(language.play), code + ": Play");
+                t.Equals(std::string(ps2x::tr("Install")), std::string(language.install), code + ": Install, the button");
+                t.Equals(std::string(ps2x::trc("heading", "Install")), std::string(language.installHeading),
+                         code + ": Install, the heading");
+                std::string name;
+                for (const ps2x::UiLanguage &each : ps2x::uiLanguages())
+                    if (each.code == code)
+                        name = each.name;
+                t.Equals(name, std::string(language.name), code + ": its own name");
+                // Every string of the list has a line that the reader took,
+                // with the parts its English has.
+                size_t missing = 0, mismatched = 0;
+                std::string firstMissing, firstMismatched;
+                for (const auto &[context, english] : listed)
+                {
+                    const char *translated = ps2x::trc(context.empty() ? nullptr : context.c_str(), english.c_str());
+                    if (translated == english.c_str())
+                    {
+                        if (missing++ == 0)
+                            firstMissing = english;
+                    }
+                    else if (placeholdersOf(translated) != placeholdersOf(english))
+                    {
+                        if (mismatched++ == 0)
+                            firstMismatched = english;
+                    }
+                }
+                t.Equals(missing, size_t(0), code + ": strings without a translation, the first: " + firstMissing);
+                t.Equals(mismatched, size_t(0), code + ": translations with other parts, the first: " + firstMismatched);
+            }
+            ps2x::setUiLanguage("en");
+            setEnvironment("PS2X_LANG_DIR", "");
         });
     });
 }

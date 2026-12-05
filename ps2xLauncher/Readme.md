@@ -61,7 +61,7 @@ of the game's own.
 either opens on the first time, where there is a translation to choose and
 nothing has chosen yet: each language under its own name, the system's
 picked. The answer is `[launcher] language` in the settings file, and
-Interface Language on the System page changes it later.
+Interface Language on the System page changes it later ("Languages", below).
 
 The game then runs in a process of its own (`program --play`), which the
 launcher's process waits for: the runtime opens the first window of its
@@ -98,6 +98,83 @@ library has none). What the program does for them:
 - While `RECOMPLAUNCHER` is set in the environment (and is not `0`), as both
   set it for what they start, the launcher asks GitHub for nothing and has no
   Check for Updates line: the other launcher brings the releases.
+
+## Languages
+
+The launcher, the setup and the settings menu in the game say what they say
+in the player's language where there is a catalogue for it, and in English
+where there is none: `runtime/ps2_lang.h` in ps2xRuntime has the mechanism,
+which is the one Drakengard 3 Recompiled's launcher has.
+
+- **In the source** a sentence is written in English and looked up by that
+  wording: `tr("Play")`, `trf("Needs {1}; {2} free.", a, b)` for one with
+  parts filled in, `trc("heading", "Install")` where the same English is two
+  things, `trnf(n, "{1} file", "{1} files", n)` for one that depends on a
+  count, and `TR_NOOP("...")` for one that is only stored (a line of the
+  settings table, a key's name) and looked up where it is drawn. A sentence
+  is one string, never joined from translated pieces. A new source file
+  includes `runtime/ps2_lang.h` and calls them; inside `namespace ps2x`
+  they need no prefix.
+- **A catalogue** is a gettext `.po` file named for its language's code
+  (`ru.po`, `pt-BR.po`). An entry that is empty or marked fuzzy shows in
+  English. `../lang/ps2x.pot` is the list of this library's strings, and
+  `../lang/ru.po`, `es.po` and `fr.po` are its translations. Where a sentence
+  is word for word one of Drakengard 3 Recompiled's, the translation is that
+  port's (its Russian was proofread by a native speaker); the others are
+  first versions, which no native speaker has read yet.
+- **Where they are read from**: a folder named `lang` beside the program,
+  then `lang` where the game is started from; in it `<code>.po`, then
+  `<code>.po` in each folder inside it, the one named `ps2x` last. A port
+  ships this library's catalogues as `lang/ps2x/<code>.po` and its own as
+  `lang/<game>/<code>.po`. `PS2X_LANG_DIR` names other folders instead (a
+  list, as `PATH` is one), for a build run from its source tree.
+- **A game's own text** (its name, its credits, the lines it adds to the
+  settings) is handed over in English and looked up the same way. The game
+  marks it with `TR_NOOP` and ships a catalogue for it; one that does neither
+  is shown as it is written.
+- **The language** is `PS2X_UI_LANGUAGE`, else `[launcher] language` in the
+  settings file, else the system's: `auto`, `en`, or a catalogue's code (a
+  region finds its language: `ru-RU` finds `ru.po`). The line for it, on the
+  System page of the settings and of the menu in the game, is there while a
+  catalogue is. A language is offered there, on the first start's page and
+  to `auto` once its catalogue gives it a name: the entry `English` with the
+  context `language`, which this library's list has and a game's has not. The command line's `--install`, `--check` and `--prepare`
+  speak it too; `--help` and the log stay English.
+- **The typefaces**: Inter has Latin, Cyrillic and Greek, and so have the
+  system's faces the menu in the game is drawn with; both are drawn from as
+  letters are asked for, so nothing lists them. A language in another script
+  needs a face added. Where the game's menu finds only the debug library's
+  own face, which has Latin alone, a language it cannot draw is put back to
+  English for that run, with a line in the log.
+
+`../tools/lang.py` keeps the lists and the catalogues in step with the
+source:
+
+```
+python tools/lang.py update            lang/ps2x.pot written again from the tr() calls, each lang/<code>.po
+                                       brought in line (new strings empty, gone ones set aside)
+python tools/lang.py check             fails if that has not been done, or a translation has other
+                                       placeholders, plural forms or ends than its English; lists what is
+                                       empty or fuzzy (--complete: those fail too)
+python tools/lang.py new <code>        an empty catalogue with the language's plural rule
+python tools/lang.py pseudo <file>     a made-up translation of every string, for tests
+                ... --game <folder>    the same for a game's own strings: <folder>/src into
+                                       <folder>/lang/<name>.pot (--name <name> the first time), without the
+                                       strings this library's list has already
+```
+
+A catalogue made by `pseudo`, read as `PS2X_UI_LANGUAGE=qps`, shows in plain
+English only what the source did not mark; `PS2X_UI_LANGUAGE_LOG=1` lists
+those strings on stderr. `PS2X_UI_LANGUAGE_SYSTEM=ru-RU:en-US` stands in for
+the system's languages. `ps2xTest/src/ps2_lang_tests.cpp` has the tests of the
+reader, and reads the catalogues here whole.
+
+Other languages' sentences are longer than the English the pages were laid
+out for. Buttons, cards, the settings' lines and wrapped text grow with their
+words; a value in a settings line, a button's name on the Controls page and
+the label of a line are cut with "..." where they would run out of their room
+(`Kit::fitLine`), and the menu in the game draws a line that is too long
+smaller.
 
 ## What a game gives
 
@@ -142,6 +219,8 @@ the game, and rebuild them all.
 | --- | --- | --- |
 | `[launcher] show` | `<PREFIX>_LAUNCHER` | `off` starts the game at once. Shift held while starting (Windows) or `--launcher` opens the launcher anyway. |
 | `[launcher] updates` | `<PREFIX>_UPDATE_CHECK` | `off`: GitHub is not asked for a newer release. |
+| `[launcher] language` | `PS2X_UI_LANGUAGE` | The language of the launcher, the setup and the settings menu: `auto` (the system's), `en`, or a catalogue's code. Nothing set: the first window asks. |
+| | `PS2X_LANG_DIR` | The folders catalogues are read from, in place of `lang` beside the program: a list, as `PATH` is one. |
 | | `<PREFIX>_INSTALL_BASE` | Where the game is installed, in place of the program's folder. |
 | | `RECOMPLAUNCHER` | Set, and not `0`: another launcher updates the port, and GitHub is not asked whatever `[launcher] updates` says. |
 
