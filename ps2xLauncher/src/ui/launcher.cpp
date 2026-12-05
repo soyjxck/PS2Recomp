@@ -13,6 +13,9 @@
 //   Credits   where the game names any (Game::credits): whose work the port
 //             is built on, each with its owner's line, opened by a word in
 //             the footer
+//   Achievements  where the game gives a list (Game::achievements): an entry
+//             of the menu, between Settings and Quit, with how many the
+//             player has under it; the panel is ui/achievements_panel.cpp
 //
 // Game Files, in the footer, is the setup (ui/setup.cpp); at the footer's
 // right are the links the game gives (Game::githubUrl, Game::kofiUrl), each
@@ -27,8 +30,9 @@
 // they are drawn. The first start asks which language (ui/pages.h,
 // LanguagePage), in the place of everything but the title.
 //
-// Tests: <ENVIRONMENT>_LAUNCHER_OPEN=settings[:<n>]|update|credits opens a
-// panel at start (n: the settings page, from 0); <ENVIRONMENT>_LAUNCHER_GRAB=<prefix>
+// Tests: <ENVIRONMENT>_LAUNCHER_OPEN=settings[:<n>]|update|credits|achievements[:<n>]
+// opens a panel at start (n: the settings page, from 0; of the achievements,
+// all, the unlocked or the locked); <ENVIRONMENT>_LAUNCHER_GRAB=<prefix>
 // saves the window as <prefix>_0.png once it has settled;
 // <ENVIRONMENT>_LAUNCHER_AUTO=quit then closes it, =play presses Play, =update
 // installs the release the check finds and starts it (the program started
@@ -37,6 +41,7 @@
 // <ENVIRONMENT>_LAUNCHER_KEYS='Down,Down,Space,...' presses those keys, one
 // every 12 frames.
 #include "ui/pages.h"
+#include "ui/achievements_panel.h"
 #include "ui/window.h"
 #include "game.h"
 #include "install/install.h"
@@ -171,7 +176,7 @@ namespace ps2x::launcher
         }
 #endif
 
-        enum class Panel { None, Settings, Update, Credits };
+        enum class Panel { None, Settings, Update, Credits, Achievements };
 
         struct Launcher : Page
         {
@@ -197,6 +202,9 @@ namespace ps2x::launcher
             bool captureByMouse = false;         // it was begun with a click: the click's double is not the binding
             double captureAt = kLongAgo;
             bool releaseAwaited = false; // a mouse button ended a capture and is still down
+
+            // the game's achievements, where it has a list
+            AchievementsPanel achievements;
 
             // the footer links' icons, made at the size they are first drawn
             Art iconGithub, iconKofi;
@@ -236,6 +244,7 @@ namespace ps2x::launcher
                 for (size_t i = 0; i < bindingCount; ++i)
                     if (const char *value = ps2x::setting(nullptr, bindingKey(i).c_str()))
                         values[bindingKey(i)] = value;
+                achievements.read();
                 startUpdates();
                 readTestEnvironment();
             }
@@ -461,6 +470,27 @@ namespace ps2x::launcher
                         openPanel(Panel::Settings);
                     else if (!working()) // its own entry again: closed
                         panel = Panel::None;
+                }
+                // Achievements, where the game has a list: how many are unlocked under it
+                if (achievements.listed)
+                {
+                    y += px(62);
+                    if (refocus == Panel::Achievements)
+                    {
+                        ImGui::SetKeyboardFocusHere();
+                        refocus = Panel::None;
+                    }
+                    if (menuItem("##achievements", "Achievements", achievements.summary().c_str(), y,
+                                 panel == Panel::Achievements, true))
+                    {
+                        if (panel != Panel::Achievements)
+                        {
+                            achievements.read(); // what a game played meanwhile unlocked
+                            openPanel(Panel::Achievements);
+                        }
+                        else if (!working()) // its own entry again: closed
+                            panel = Panel::None;
+                    }
                 }
                 y += px(62);
                 if (menuItem("##quit", tr("Quit"), nullptr, y, false, !working()))
@@ -1152,7 +1182,22 @@ namespace ps2x::launcher
                 if (restart != kGoOn)
                     result = restart;
 
-                if (panel != Panel::None)
+                if (panel == Panel::Achievements)
+                {
+                    // Drawn by its own source (ui/achievements_panel.cpp); closed as the others are.
+                    ImVec2 body, size;
+                    const bool close = panelFrame("Achievements", "What there is to do in the game, and what you have done.",
+                                                  panelIn(), true, &body, &size);
+                    achievements.draw(*this, body, size, focusPanel);
+                    focusPanel = false;
+                    if ((close || (backPressed() && cooldown == 0)) && !working())
+                    {
+                        if (ImGui::GetIO().NavVisible)
+                            refocus = panel;
+                        panel = Panel::None;
+                    }
+                }
+                else if (panel != Panel::None)
                 {
                     ImVec2 body, size;
                     const bool settings = panel == Panel::Settings, credits = panel == Panel::Credits;
@@ -1206,6 +1251,12 @@ namespace ps2x::launcher
                                                                                                : Panel::None;
                     if (const char *colon = std::strchr(open, ':'))
                         page = std::clamp(std::atoi(colon + 1), 0, static_cast<int>(pages.size()) - 1);
+                    if (std::strncmp(open, "achievements", 12) == 0 && achievements.listed)
+                    {
+                        panel = Panel::Achievements;
+                        if (const char *colon = std::strchr(open, ':'))
+                            achievements.filter = std::clamp(std::atoi(colon + 1), 0, 2);
+                    }
                 }
                 static const struct
                 {

@@ -150,6 +150,12 @@ namespace ps2x::launcher
         // the launcher and in the game's own settings menu.
         const char *defaultSettings = "";
 
+        // The game's list of achievements, as its text (the runtime's
+        // runtime/ps2_achievements.h says what a list is), or "" for a game
+        // without one. With a list the launcher's menu has an Achievements
+        // entry: every entry of the list, and what the player has unlocked.
+        const char *achievements = "";
+
         // The launcher's Credits panel, opened by a word in its footer: who
         // made the port, what it is built on with each licence, thanks. In
         // two columns, in this order. Empty for a port that shows none: the

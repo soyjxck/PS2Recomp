@@ -41,6 +41,7 @@ target_link_libraries(ps2_launcher PRIVATE ffmpeg)
 # at once.
 if(PS2X_ENABLE_DEBUG_UI AND TARGET rlImGui)
     target_sources(ps2_launcher PRIVATE
+        src/ui/achievements_panel.cpp
         src/ui/frontend.cpp
         src/ui/language.cpp
         src/ui/launcher.cpp

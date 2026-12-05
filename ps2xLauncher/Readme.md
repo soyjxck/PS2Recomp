@@ -45,6 +45,13 @@ of the game's own.
   written to `settings.ini` at once, on the key's own line, with every comment
   and every other line left as it was. Restore Defaults goes back to the
   values of the settings file the port ships.
+- *Achievements*, in the menu of a game that gives a list
+  (`Game::achievements`), with how many the player has under the word: every
+  entry of the list that is on, under the list's headings, with its points and
+  whether and when it was unlocked, All, Unlocked and Locked to choose from,
+  and how far along the player is at the top (`src/ui/achievements_panel.cpp`).
+  It reads the list and the player's `achievements.json` with the runtime's
+  readers (`runtime/ps2_achievements.h`) and writes nothing.
 - *Game Files*, in the footer, opens the setup again.
 - *Credits*, in the footer of a game that names any: whose work the port is
   built on, each with what it does there and its owner's line, and a note of
@@ -184,8 +191,9 @@ variables, its version, the disc's serial, executable and SHA-1, an accent
 colour, the function that adds its lines to the settings menu, the settings
 file it ships, where its releases are, and the runtime's entry point. What a
 game leaves out is not shown: `credits` and `creditsNote` are the Credits
-panel, `githubUrl` and `kofiUrl` the footer's links, and a launcher without
-them has neither. Two things are worth a word:
+panel, `githubUrl` and `kofiUrl` the footer's links, `achievements` (the
+list's text) the Achievements entry of the menu, and a launcher without them
+has none of these. Two things are worth a word:
 
 - **The picture.** Nothing of a game ships with its port, so the picture
   behind the windows is made from the player's install: `Game::keyArt` is
@@ -250,7 +258,8 @@ off and try it out.
 | `<PREFIX>_SETUP_ADD=<path>` | Adds a file or folder as the setup's buttons would. |
 | `<PREFIX>_SETUP_AUTO=<n>` | Presses the primary button of the setup's next n pages. With `<PREFIX>_LAUNCHER_AUTO=quit` as well, the page an install ends on is closed once saved, and the launcher behind it quits: the test ends by itself. |
 | `<PREFIX>_SETUP_GRAB=<prefix>` | Every page of the setup saved as `<prefix>_<n>.png`. |
-| `<PREFIX>_LAUNCHER_OPEN=settings[:<n>]`, `update`, `credits` or `language` | Opens a panel of the launcher at start; n is the settings page, from 0. `language` is the first start's Language page, whatever has been chosen; in the setup too, where it is the first of the pages `<PREFIX>_SETUP_AUTO` presses through. |
+| `<PREFIX>_LAUNCHER_OPEN=settings[:<n>]`, `update`, `credits`, `achievements[:<n>]` or `language` | Opens a panel of the launcher at start; n is the settings page, from 0, or which achievements: 0 all, 1 the unlocked, 2 the locked. `language` is the first start's Language page, whatever has been chosen; in the setup too, where it is the first of the pages `<PREFIX>_SETUP_AUTO` presses through. |
+| `<PREFIX>_ACHIEVEMENTS_SCROLL=<design units>` | The Achievements panel's list starts that far down. |
 | `<PREFIX>_LAUNCHER_KEYS=Down,Space,...` | Presses those keys, one every 12 frames: Up, Down, Left, Right, Space, Enter, Esc, Tab, L1, R1. |
 | `<PREFIX>_LAUNCHER_GRAB=<prefix>` | The launcher saved as `<prefix>_0.png` once it has settled. |
 | `<PREFIX>_LAUNCHER_AUTO=quit`, `play` or `update` | Closes the launcher once it has settled, presses Play, or installs the update the check finds; the program an update restarts closes by itself, without a check of its own. |
