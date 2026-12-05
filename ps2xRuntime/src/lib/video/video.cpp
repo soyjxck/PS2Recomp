@@ -18,6 +18,8 @@ namespace ps2x::video
     const char *apiName(Api) { return "OpenGL"; }
     bool start() { return false; }
     void shutdown() {}
+    void setVSync(bool) {}
+    bool vsync() { return false; }
     void beginFrame() {}
     void setFrame(const uint8_t *, int, int) {}
     void drawPicture(bool, float, float, float, float, float, float, bool) {}
@@ -41,6 +43,7 @@ namespace ps2x::video
         void *g_child = nullptr;
         int g_width = 0, g_height = 0;
         bool g_visible = false;
+        bool g_vsync = false; // [display] vsync
         double g_frameStart = 0.0;
         float g_frameSeconds = 1.0f / 60.0f;
     }
@@ -113,6 +116,8 @@ namespace ps2x::video
             fitChildWindow(parent, g_child, g_width, g_height);
             std::unique_ptr<Backend> made = want == Api::Direct3D12 ? makeDirect3D12() : makeVulkan();
             error = "not in this build";
+            if (made)
+                made->setVSync(g_vsync); // its swap chain is made for it
             if (made && made->start(g_child, std::max(g_width, 1), std::max(g_height, 1), error))
                 g_backend = made.release();
         }
@@ -132,6 +137,31 @@ namespace ps2x::video
     void shutdown()
     {
         // Nothing to undo that the end of the process does not: see g_backend.
+    }
+
+    void setVSync(bool on)
+    {
+        g_vsync = on;
+        if (g_backend)
+        {
+            g_backend->setVSync(on);
+            return;
+        }
+        // raylib's window: the swap interval of its OpenGL context, which
+        // is the one this thread has. Asked before start() as well, where
+        // another API may yet take the window: raylib then swaps nothing,
+        // and has it right if that API cannot start.
+        if (!IsWindowReady())
+            return;
+        if (on)
+            SetWindowState(FLAG_VSYNC_HINT);
+        else
+            ClearWindowState(FLAG_VSYNC_HINT);
+    }
+
+    bool vsync()
+    {
+        return g_vsync;
     }
 
     void beginFrame()

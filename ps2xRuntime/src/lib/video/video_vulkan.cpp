@@ -70,6 +70,14 @@ namespace ps2x::video
                 makeSwapChain(width, height);
             }
 
+            void setVSync(bool on) override
+            {
+                if (on == vsync)
+                    return;
+                vsync = on;
+                stale = true; // the swap chain is made again, in the other mode, before the next frame
+            }
+
             void setFrame(const uint8_t *rgba, int width, int height) override
             {
                 if (!frame || frame.width != width || frame.height != height)
@@ -233,6 +241,7 @@ namespace ps2x::video
             int slot = 0;
             uint32_t image = 0;
             bool drawing = false, stale = false, readable = false;
+            bool vsync = false;
             Texture frame;
             std::unique_lock<std::mutex> showing;
             UiDevice ui{};
@@ -282,14 +291,18 @@ namespace ps2x::video
                 device.windowFormat = format.format;
 
                 // The frame is timed by the window loop, as with OpenGL:
-                // the newest picture at once, where the card can.
+                // the newest picture at once, where the card can. With
+                // [display] vsync each picture waits its turn at the
+                // screen's refresh instead: first in, first out, which
+                // every card has.
                 vkGetPhysicalDeviceSurfacePresentModesKHR(device.physical, device.surface, &count, nullptr);
                 std::vector<VkPresentModeKHR> modes(count);
                 vkGetPhysicalDeviceSurfacePresentModesKHR(device.physical, device.surface, &count, modes.data());
                 VkPresentModeKHR mode = VK_PRESENT_MODE_FIFO_KHR;
-                for (const VkPresentModeKHR wanted : {VK_PRESENT_MODE_IMMEDIATE_KHR, VK_PRESENT_MODE_MAILBOX_KHR})
-                    if (std::find(modes.begin(), modes.end(), wanted) != modes.end())
-                        mode = wanted;
+                if (!vsync)
+                    for (const VkPresentModeKHR wanted : {VK_PRESENT_MODE_IMMEDIATE_KHR, VK_PRESENT_MODE_MAILBOX_KHR})
+                        if (std::find(modes.begin(), modes.end(), wanted) != modes.end())
+                            mode = wanted;
 
                 VkSwapchainCreateInfoKHR info{VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};
                 info.surface = device.surface;

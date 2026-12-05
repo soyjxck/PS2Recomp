@@ -127,6 +127,7 @@ also be given as its environment variable, which wins over the file.
 | --- | --- | --- | --- |
 | Display Mode | `[display] fullscreen` | `PS2X_FULLSCREEN` | `off` (a window, the default), `borderless` or `exclusive`. F11 switches. |
 | Window Size | `[display] window` | `PS2X_WINDOW` | A width and a height, as `1280x720`. |
+| V-Sync | `[display] vsync` | `PS2X_VSYNC` | `off` (the default) shows a frame as soon as it is drawn; `on` waits for the screen's refresh. |
 | Aspect Ratio | `[display] aspect` | `PS2X_ASPECT` | `4:3` (the default), `16:9`, `16:10`, `21:9`, or `native`. |
 | Resolution | `[display] resolution` | `PS2X_GS_SCALE` | `1` to `8` times the game's own. From the next start. |
 | Interlacing | `[display] fields` | `PS2X_GS_FIELDS` | `whole` frames or `double` (fields, their lines doubled). From the next start. |
@@ -136,6 +137,14 @@ also be given as its environment variable, which wins over the file.
 | Mouse Camera | `[input] mouse_look` | | `on` (the default) or `off`. |
 | Mouse Sensitivity | `[input] mouse_sensitivity` | | `1.0` is the default. |
 | When Unfocused | `[system] unfocused` | `PS2X_UNFOCUSED` | What the game does while its window is in the background (another in front, or minimised): `run` (the default) plays on, `mute` plays on without sound, `pause` waits, silent, until the window is in front again. |
+
+V-Sync off is what each graphics API did before there was a setting: OpenGL
+swaps with an interval of 0, Direct3D 12 presents with a sync interval of 0,
+and Vulkan presents mailbox, or immediate where there is no mailbox (first in,
+first out only on a card with neither). On is an interval of 1 for the first
+two and first in, first out for Vulkan. The window's loop times a frame to a
+sixtieth of a second either way, so on a faster screen `on` still shows sixty
+frames a second, each on a refresh.
 
 When Unfocused is on a System page that comes after a game's own pages, where
 a launcher's own lines join it. `mute` and `pause` silence the game through

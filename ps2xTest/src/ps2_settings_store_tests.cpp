@@ -193,19 +193,33 @@ void register_ps2_settings_store_tests()
             t.Equals(at("display.rows_test"), at("display.aspect") + 1, "under the line it asked to be under");
             t.IsTrue(at("audio.volume") < static_cast<std::ptrdiff_t>(rows.size()), "the sound's line is there");
 
-            // The System page is the last one: its lines are behind the game's.
-            const std::ptrdiff_t away = at("system.unfocused");
-            t.IsTrue(away < static_cast<std::ptrdiff_t>(rows.size()), "the line for a window in the background is there");
-            if (away < static_cast<std::ptrdiff_t>(rows.size()))
+            // A line of the runtime's: that it is there, on its page, with
+            // the variable that overrides it, and that with nothing set it
+            // is what the game did before there was such a line. The line,
+            // or null where there is none.
+            const auto has = [&t, &rows, &at](const char *key, const char *page, const char *environment,
+                                              const char *otherwise) -> const ps2x::SettingRow *
             {
-                const ps2x::SettingRow &unfocused = rows[static_cast<size_t>(away)];
-                t.IsTrue(away > at("game.rows_test"), "behind the lines of the game's own pages");
-                t.Equals(unfocused.page, std::string("System"), "on the System page");
-                t.Equals(unfocused.environment, std::string("PS2X_UNFOCUSED"), "with its environment variable");
-                t.Equals(unfocused.choices[std::min(unfocused.otherwise, unfocused.choices.size() - 1u)].value,
-                         std::string("run"), "the game keeps running unless told otherwise");
-                t.Equals(ps2x::settingChoice(unfocused, "mute"), 1, "mute is a choice");
-                t.Equals(ps2x::settingChoice(unfocused, " Pause "), 2, "and pause");
+                const std::ptrdiff_t found = at(key);
+                t.IsTrue(found < static_cast<std::ptrdiff_t>(rows.size()), std::string(key) + " is a line of the menu");
+                if (found >= static_cast<std::ptrdiff_t>(rows.size()))
+                    return nullptr;
+                const ps2x::SettingRow &line = rows[static_cast<size_t>(found)];
+                t.Equals(line.page, std::string(page), std::string(key) + " is on its page");
+                t.Equals(line.environment, std::string(environment), std::string(key) + " has its environment variable");
+                t.Equals(line.choices[std::min(line.otherwise, line.choices.size() - 1u)].value, std::string(otherwise),
+                         std::string(key) + " is as the game was before, unless set");
+                return &line;
+            };
+            if (const ps2x::SettingRow *vsync = has("display.vsync", "Graphics", "PS2X_VSYNC", "off"))
+                t.Equals(ps2x::settingChoice(*vsync, "1"), 1, "1 is on");
+
+            // The System page is the last one: its lines are behind the game's.
+            if (const ps2x::SettingRow *unfocused = has("system.unfocused", "System", "PS2X_UNFOCUSED", "run"))
+            {
+                t.IsTrue(at("system.unfocused") > at("game.rows_test"), "behind the lines of the game's own pages");
+                t.Equals(ps2x::settingChoice(*unfocused, "mute"), 1, "mute is a choice");
+                t.Equals(ps2x::settingChoice(*unfocused, " Pause "), 2, "and pause");
             }
         });
 

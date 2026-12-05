@@ -4,6 +4,7 @@
 // that are not OpenGL.
 //
 //   [display] api = opengl | d3d12 | vulkan      (PS2X_GRAPHICS_API)
+//   [display] vsync = off | on                   (PS2X_VSYNC)
 //
 // raylib makes the window, and makes it with an OpenGL context: with
 // OpenGL the game is drawn by raylib as it always was. Direct3D 12 and
@@ -40,6 +41,19 @@ namespace ps2x::video
     // be had, and the game is drawn with OpenGL.
     bool start();
     void shutdown();
+
+    // [display] vsync: whether a frame waits for the screen's refresh
+    // before it is shown. Off is what each API has always done here:
+    // raylib's OpenGL context swaps at once (a swap interval of 0),
+    // Direct3D 12 presents at once (a sync interval of 0), and Vulkan
+    // shows the newest picture at once (mailbox, else immediate; first in,
+    // first out only where the card offers neither). On: a swap interval
+    // of 1, a sync interval of 1, and first in, first out. The window's
+    // loop waits out what is left of a sixtieth of a second either way.
+    // Before start(), the API that starts begins with it; after, the
+    // change is in force from the next frame.
+    void setVSync(bool on);
+    bool vsync();
 
     // One frame of the window, where raylib has BeginDrawing ... EndDrawing.
     // endFrame presents, takes the window's events and waits out what is

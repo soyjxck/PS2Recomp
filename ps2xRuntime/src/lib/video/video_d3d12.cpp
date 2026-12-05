@@ -88,6 +88,11 @@ namespace ps2x::video
                 takeBuffers();
             }
 
+            void setVSync(bool on) override
+            {
+                vsync = on;
+            }
+
             void setFrame(const uint8_t *rgba, int width, int height) override
             {
                 if (!frame || frame.width != width || frame.height != height)
@@ -150,8 +155,9 @@ namespace ps2x::video
                 context.Submit();
                 if (showing.owns_lock())
                     showing.unlock();
+                // At once, or ([display] vsync) on the screen's next refresh.
                 if (drawing)
-                    swapChain->Present(0, 0);
+                    swapChain->Present(vsync ? 1u : 0u, 0);
                 drawing = false;
             }
 
@@ -204,6 +210,7 @@ namespace ps2x::video
             int windowWidth = 0, windowHeight = 0;
             Texture frame;
             bool drawing = false;
+            bool vsync = false;
             std::unique_lock<std::mutex> showing;
             UiDevice ui{};
 

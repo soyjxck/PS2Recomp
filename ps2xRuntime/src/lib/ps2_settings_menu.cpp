@@ -164,6 +164,19 @@ namespace
         {
             ps2x::SettingRow row;
             row.page = page;
+            row.key = "display.vsync";
+            row.environment = "PS2X_VSYNC";
+            row.label = "V-Sync";
+            row.description = "Shows each picture on the screen's refresh, so that it is never torn. Off shows it as "
+                              "soon as it is drawn.";
+            row.choices = {{"off", "Off"}, {"on", "On"}};
+            row.apply = [](const std::string &value) { ps2x::video::setVSync(value == "on"); };
+            row.current = [] { return std::string(ps2x::video::vsync() ? "on" : "off"); };
+            rows.push_back(std::move(row));
+        }
+        {
+            ps2x::SettingRow row;
+            row.page = page;
             row.key = "display.aspect";
             row.environment = "PS2X_ASPECT";
             row.label = "Aspect Ratio";

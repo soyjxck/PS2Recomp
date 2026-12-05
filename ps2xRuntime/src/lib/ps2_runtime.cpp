@@ -1524,6 +1524,11 @@ bool PS2Runtime::initialize(const char *title)
         SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_WINDOW_ALWAYS_RUN);
         InitWindow(hostDisplay().windowWidth, hostDisplay().windowHeight, title);
         ps2x::setDisplayMode(hostDisplay().mode);
+        // [display] vsync (PS2X_VSYNC): a frame waits for the screen's
+        // refresh. Nothing is asked of the window unless it is set, and
+        // whichever API starts below begins with it.
+        if (ps2x::settingOn("PS2X_VSYNC", "display.vsync", false))
+            ps2x::video::setVSync(true);
         // display.api: Direct3D 12 or Vulkan in a window of its own over
         // this one, or OpenGL in this one as raylib made it (ps2_video.h).
         ps2x::video::start();

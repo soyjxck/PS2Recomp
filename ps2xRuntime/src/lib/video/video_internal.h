@@ -19,6 +19,9 @@ namespace ps2x::video
         // `width` by `height`.
         virtual bool start(void *window, int width, int height, std::string &error) = 0;
         virtual void resize(int width, int height) = 0;
+        // Whether a frame waits for the screen's refresh (ps2x::video::setVSync):
+        // before start() or at any time after it.
+        virtual void setVSync(bool on) = 0;
 
         virtual void setFrame(const uint8_t *rgba, int width, int height) = 0;
         // A frame: black, then the picture, then whatever Dear ImGui draws
