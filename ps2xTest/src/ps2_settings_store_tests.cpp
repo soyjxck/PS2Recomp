@@ -218,6 +218,7 @@ void register_ps2_settings_store_tests()
                 t.Equals(ps2x::settingChoice(*vsync, "1"), 1, "1 is on");
             if (const ps2x::SettingRow *deadZone = has("input.deadzone", "Controls", "PS2X_DEADZONE", "0"))
                 t.Equals(ps2x::settingChoice(*deadZone, "10.0"), 2, "a percentage written another way");
+            has("display.perf_overlay", "Graphics", "PS2X_PERF_OVERLAY", "off");
 
             // The System page is the last one: its lines are behind the game's.
             if (const ps2x::SettingRow *unfocused = has("system.unfocused", "System", "PS2X_UNFOCUSED", "run"))

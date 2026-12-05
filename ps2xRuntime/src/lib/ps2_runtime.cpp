@@ -3526,6 +3526,11 @@ void PS2Runtime::run()
                 while (nextPerfTick <= emulatedTick)
                     nextPerfTick += perfTicks;
             }
+            // [display] perf_overlay: the same count against the clock, for
+            // the read-out in the corner of the window. Nothing while it is
+            // off but the asking.
+            if (ps2x::performanceOverlayOn())
+                ps2x::performanceOverlayFrame(emulatedTick, kTestVBlanksPerSecond);
             // A GS that may lag: the run ends with the picture of that tick
             // shown (and saved, if frames are), not when the EE gets there.
             uint64_t shownTick = emulatedTick;

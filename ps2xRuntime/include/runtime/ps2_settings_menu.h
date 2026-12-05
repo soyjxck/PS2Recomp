@@ -25,6 +25,7 @@
 // none either.
 
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <string>
 #include <vector>
@@ -110,6 +111,7 @@ namespace ps2x
         std::string keys;        // which buttons do what, on the device in use
         std::string notice;      // a line for the corner of the picture while the menu is shut
         float noticeStrength = 0.0f; // 0..1
+        std::string overlay;         // the performance read-out for the top left corner; "" while it is off
     };
 
     // Once for every pass of the host's loop, on the thread with the window
@@ -142,6 +144,23 @@ namespace ps2x
     // whether the window has the focus. A run driven by PS2X_PAD_SCRIPT
     // plays on whatever is set: a test's window is seldom in front.
     void windowFocusFrame(bool focused);
+
+    // [display] perf_overlay (PS2X_PERF_OVERLAY): a small read-out in the
+    // window's top left corner, off unless set. It has the frames the
+    // window shows each second, and the game's speed in percent of full
+    // speed: the vblanks the EE got through against the clock, which is
+    // what PS2X_PERF_LOG prints. It is drawn with the menu and by the same
+    // library, so under every graphics API, and a build without
+    // PS2X_ENABLE_DEBUG_UI has none.
+    //
+    // The host's loop asks performanceOverlayOn() each pass, which costs a
+    // load, and only while it is on calls performanceOverlayFrame, once a
+    // pass, with the EE's count of vblanks and how many of them make a
+    // second at full speed. Twice a second that makes the read-out's text
+    // anew (SettingsMenuState::overlay). On the thread with the window.
+    bool performanceOverlayOn();
+    void setPerformanceOverlay(bool on);
+    void performanceOverlayFrame(uint64_t vblanks, double vblanksPerSecond);
 }
 
 // The drawing, with the debug windows' library (ps2_settings_menu_ui.cpp):

@@ -2226,9 +2226,10 @@ void PS2DebugPanel::draw(PS2Runtime &runtime)
     }
 
     // The settings menu is drawn in the same frame of the library as the
-    // panel, and by itself when the panel is hidden.
+    // panel, and by itself when the panel is hidden; and so is the
+    // performance read-out, which is the menu's to draw.
     const ps2x::SettingsMenuState &settingsMenu = ps2x::settingsMenuState();
-    const bool settingsMenuShows = settingsMenu.open || settingsMenu.noticeStrength > 0.0f;
+    const bool settingsMenuShows = settingsMenu.open || settingsMenu.noticeStrength > 0.0f || !settingsMenu.overlay.empty();
     ps2xInputSetUiOpen(m_visible || settingsMenu.open); // these need the mouse, or let it go
     if (!m_visible && !settingsMenuShows)
     {

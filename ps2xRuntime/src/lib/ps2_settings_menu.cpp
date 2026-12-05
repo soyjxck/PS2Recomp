@@ -59,6 +59,11 @@ namespace
         double begun = -1.0;
         std::string notice;
         double noticeUntil = 0.0;
+        // The performance read-out: since when it has counted, the EE's
+        // vblanks then, and the window's frames since.
+        double overlaySince = -1.0;
+        uint64_t overlayVBlanks = 0;
+        unsigned overlayFrames = 0;
         ps2x::SettingsMenuState state;
     };
 
@@ -90,6 +95,10 @@ namespace
         const std::string word = value ? lowered(trimmed(value)) : std::string();
         return word == "pause" ? kAwayPauses : word == "mute" ? kAwayMutes : kAwayRuns;
     }
+
+    // [display] perf_overlay: 1 on, 0 off, -1 until the setting has been read.
+    std::atomic<int> g_overlay{-1};
+    constexpr double kOverlayEvery = 0.5; // seconds between two readings
 
     bool scripted()
     {
@@ -240,6 +249,18 @@ namespace
                 row.choices.push_back({"d3d12", "Direct3D 12"});
             if (ps2x::video::available(ps2x::video::Api::Vulkan))
                 row.choices.push_back({"vulkan", "Vulkan"});
+            rows.push_back(std::move(row));
+        }
+        {
+            ps2x::SettingRow row;
+            row.page = page;
+            row.key = "display.perf_overlay";
+            row.environment = "PS2X_PERF_OVERLAY";
+            row.label = "Performance Overlay";
+            row.description = "A small read-out in the top left corner: the frames shown each second, and the game's "
+                              "speed in percent of full speed.";
+            row.choices = {{"off", "Off"}, {"on", "On"}};
+            row.apply = [](const std::string &value) { ps2x::setPerformanceOverlay(value == "on"); };
             rows.push_back(std::move(row));
         }
         {
@@ -778,6 +799,50 @@ void ps2x::settingsMenuFrame()
         }
     }
     describe(all, now);
+}
+
+bool ps2x::performanceOverlayOn()
+{
+    int on = g_overlay.load(std::memory_order_relaxed);
+    if (on < 0)
+    {
+        on = ps2x::settingOn("PS2X_PERF_OVERLAY", "display.perf_overlay", false) ? 1 : 0;
+        g_overlay.store(on, std::memory_order_relaxed);
+    }
+    return on != 0;
+}
+
+void ps2x::setPerformanceOverlay(bool on)
+{
+    g_overlay.store(on ? 1 : 0, std::memory_order_relaxed);
+    Menu &all = menu();
+    all.overlaySince = -1.0; // it counts from now
+    if (!on)
+        all.state.overlay.clear();
+}
+
+void ps2x::performanceOverlayFrame(uint64_t vblanks, double vblanksPerSecond)
+{
+    Menu &all = menu();
+    const double now = GetTime();
+    if (all.overlaySince >= 0.0)
+    {
+        ++all.overlayFrames;
+        const double took = now - all.overlaySince;
+        if (took < kOverlayEvery)
+            return;
+        // A count that went back is a game started again: no speed to say.
+        const double played = vblanks >= all.overlayVBlanks && vblanksPerSecond > 0.0
+                                  ? static_cast<double>(vblanks - all.overlayVBlanks) / vblanksPerSecond
+                                  : 0.0;
+        char text[64];
+        std::snprintf(text, sizeof(text), "%.0f fps   %.0f%% speed", static_cast<double>(all.overlayFrames) / took,
+                      played / took * 100.0);
+        all.state.overlay = text;
+    }
+    all.overlaySince = now;
+    all.overlayVBlanks = vblanks;
+    all.overlayFrames = 0u;
 }
 
 void ps2x::windowFocusFrame(bool focused)

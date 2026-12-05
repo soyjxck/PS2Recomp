@@ -133,6 +133,7 @@ also be given as its environment variable, which wins over the file.
 | Interlacing | `[display] fields` | `PS2X_GS_FIELDS` | `whole` frames or `double` (fields, their lines doubled). From the next start. |
 | Scaling | `[display] filter` | `PS2X_FILTER` | `linear` (smooth, the default) or `nearest`. |
 | Graphics API | `[display] api` | `PS2X_GRAPHICS_API` | `opengl` (the default), `d3d12` or `vulkan`, where the build has them. From the next start. |
+| Performance Overlay | `[display] perf_overlay` | `PS2X_PERF_OVERLAY` | `on` shows a small read-out in the window's top left corner; `off` is the default. |
 | Volume | `[audio] volume` | `PS2X_VOLUME` | `0` to `100`. |
 | Mouse Camera | `[input] mouse_look` | | `on` (the default) or `off`. |
 | Mouse Sensitivity | `[input] mouse_sensitivity` | | `1.0` is the default. |
@@ -146,6 +147,15 @@ first out only on a card with neither). On is an interval of 1 for the first
 two and first in, first out for Vulkan. The window's loop times a frame to a
 sixtieth of a second either way, so on a faster screen `on` still shows sixty
 frames a second, each on a refresh.
+
+The Performance Overlay reads, for example, `60 fps   100% speed`: the frames
+the window showed each second, and how fast the game ran against the clock,
+from the vblanks the EE got through (the count `PS2X_PERF_LOG` prints from).
+Both are taken over half a second. A game that keeps up reads 100% whatever
+its own frame rate is; while the menu holds the game it reads 0%. It is drawn
+with the menu, so under OpenGL, Direct3D 12 and Vulkan alike, and not in a
+build without `PS2X_ENABLE_DEBUG_UI`. While it is off, the window's loop asks
+whether it is on and does nothing more.
 
 The pad code had no dead zone before the setting, and raylib 5.5 has none of
 its own, so `0` is the default: a stick is read as it is. With one, a stick

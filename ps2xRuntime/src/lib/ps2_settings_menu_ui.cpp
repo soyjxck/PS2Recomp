@@ -96,6 +96,21 @@ namespace
                                 IM_COL32(0, 0, 0, static_cast<int>(150.0f * strength)), 6.0f * unit);
         pen.text(height, at, IM_COL32(240, 240, 244, static_cast<int>(235.0f * strength)), menu.notice);
     }
+
+    // The performance read-out: one small line in the top left corner. Its
+    // plate is as wide as the widest it usually says, so that it does not
+    // twitch as the digits change.
+    void drawOverlay(const Pen &pen, const std::string &text, float unit)
+    {
+        const float height = 15.0f * unit;
+        const ImVec2 usual = pen.size(height, "000 fps   000% speed");
+        const float width = std::max(usual.x, pen.size(height, text).x);
+        const ImVec2 at(14.0f * unit, 12.0f * unit);
+        const ImVec2 pad(8.0f * unit, 4.0f * unit);
+        pen.list->AddRectFilled(ImVec2(at.x - pad.x, at.y - pad.y), ImVec2(at.x + width + pad.x, at.y + usual.y + pad.y),
+                                IM_COL32(0, 0, 0, 120), 5.0f * unit);
+        pen.text(height, at, IM_COL32(236, 236, 240, 220), text);
+    }
 }
 
 void ps2xSetupSettingsMenuUi()
@@ -112,6 +127,9 @@ void ps2xDrawSettingsMenu(const ps2x::SettingsMenuState &menu)
         return;
     const float unit = std::clamp(screen.y / 720.0f, 0.6f, 4.0f);
     const Pen pen{ImGui::GetForegroundDrawList(), g_font ? g_font : ImGui::GetFont()};
+    // Under the menu when that is open, and dimmed with the picture.
+    if (!menu.overlay.empty())
+        drawOverlay(pen, menu.overlay, unit);
     if (!menu.open)
     {
         if (!menu.notice.empty() && menu.noticeStrength > 0.0f)
