@@ -397,7 +397,34 @@ namespace
         return true;
     }
 
-    bool ioDiffers(const State &body, const State &original, std::string &report)
+    // One field among the I/O registers changes by the clock alone: GIF_STAT's
+    // FQC, which PS2Memory::advanceEeTimers clears whenever it brings the
+    // timers up to date. The checkpoints of a run for real make that happen
+    // and those of a dry run do not, and the original's second run of
+    // <NAME>_YIELD makes it happen once more: so of two outcomes of one call
+    // one may have the field as it was before the call and the other have it
+    // clear, and that is time's doing, not the function's (with the bodies on
+    // the same checkpoints clear it as the original's do). A register that
+    // was written is still a difference: each side has to hold what was
+    // there before the call, with the field or without it.
+    //
+    // Nothing else here is the clock's. The timers' counts and modes are
+    // kept apart from these registers, and every other write to them is a
+    // store of the guest's or a transfer such a store started.
+    constexpr uint32_t kGifStat = 0x10003020u;
+    constexpr uint32_t kGifStatFqc = 0x1F000000u;
+
+    bool theClockAlone(uint32_t address, uint32_t mine, uint32_t theirs, const State &before)
+    {
+        if (address != kGifStat)
+            return false;
+        const auto found = std::lower_bound(before.io.begin(), before.io.end(), std::make_pair(address, 0u));
+        const uint32_t was = found != before.io.end() && found->first == address ? found->second : 0u;
+        const uint32_t cleared = was & ~kGifStatFqc;
+        return (mine == was || mine == cleared) && (theirs == was || theirs == cleared);
+    }
+
+    bool ioDiffers(const State &body, const State &original, const State &before, std::string &report)
     {
         bool any = false;
         size_t left = 0u, right = 0u;
@@ -419,7 +446,7 @@ namespace
                 address = original.io[right].first;
                 theirs = original.io[right++].second;
             }
-            if (mine != theirs)
+            if (mine != theirs && !theClockAlone(address, mine, theirs, before))
             {
                 char line[120];
                 std::snprintf(line, sizeof(line), "\n[native]     register %08x: body %08x original %08x", address, mine, theirs);
@@ -431,7 +458,8 @@ namespace
     }
 
     // What two outcomes of one call differ in; empty when they are the same.
-    std::string compare(const State &body, const State &original, const Ranges &ranges)
+    // `before` is the machine as the call found it.
+    std::string compare(const State &body, const State &original, const State &before, const Ranges &ranges)
     {
         std::string report;
         differs("ctx", body.context, original.context, sizeof(body.context), report, true);
@@ -454,7 +482,7 @@ namespace
         differs("VU0 code", body.vu0Code, original.vu0Code, sizeof(body.vu0Code), report);
         differs("VIF0", reinterpret_cast<const uint8_t *>(&body.vif0), reinterpret_cast<const uint8_t *>(&original.vif0),
                 sizeof(VIFRegisters), report);
-        ioDiffers(body, original, report);
+        ioDiffers(body, original, before, report);
         return report;
     }
 
@@ -725,7 +753,7 @@ namespace
             // It may not have touched a thing.
             keep(body, ctx, memory);
             keepRanges(ranges, machine, body.ram);
-            const std::string report = compare(body, before, ranges);
+            const std::string report = compare(body, before, before, ranges);
             if (!report.empty())
                 reportMismatch(slot, "in a call the body declined, which it had changed", report);
             put(before, ctx, memory);
@@ -792,7 +820,7 @@ namespace
                 return;
             }
             ++slot.leftChecked;
-            const std::string report = compare(bodyLeft, original, ranges);
+            const std::string report = compare(bodyLeft, original, before, ranges);
             if (!report.empty())
             {
                 reportMismatch(slot, "where the original left in the middle", report);
@@ -802,7 +830,7 @@ namespace
         }
 
         ++slot.checked;
-        std::string report = compare(body, original, ranges);
+        std::string report = compare(body, original, before, ranges);
         char line[160];
         if (bodyCycles != originalCycles)
         {
@@ -854,7 +882,7 @@ namespace
                 ++slot.leaveTests;
                 keep(bodyLeft, ctx, memory);
                 keepRanges(ranges, second, bodyLeft.ram);
-                report = compare(bodyLeft, original, ranges);
+                report = compare(bodyLeft, original, before, ranges);
                 if (again.cycles + restCycles != originalCycles)
                 {
                     std::snprintf(line, sizeof(line), "\n[native]     cycles: body %u and the rest %u, original %u", again.cycles,
