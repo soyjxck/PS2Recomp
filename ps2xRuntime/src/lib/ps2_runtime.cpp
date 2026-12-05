@@ -3638,7 +3638,9 @@ void PS2Runtime::run()
         else
             ps2x::video::endFrame();
 
-        if (WindowShouldClose())
+        // The window closed, or Quit to Desktop confirmed in the settings
+        // menu: the same way out for both.
+        if (WindowShouldClose() || ps2x::settingsMenuQuits())
         {
             RUNTIME_LOG("[run] window close requested, breaking out of loop");
             requestStop();

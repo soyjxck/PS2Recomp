@@ -113,6 +113,39 @@ machine: `PS2X_VU_PROGRAM_SSE` builds the SSE2 one through sse2neon, and
 synthetic programs for the differential test in
 `ps2xTest/src/ps2_vu1_program_tests.cpp`.
 
+## Settings a player has
+
+`runtime/ps2_settings.h` reads `settings.ini` (or the file `PS2X_SETTINGS`
+names) from the folder the game is started in, and
+`runtime/ps2_settings_menu.h` has the table of its lines. The one table is the
+menu over the game's picture (F2, or both sticks pressed in), the Settings
+page of the launcher (`ps2xLauncher`) and the keys of the file. A game adds
+lines of its own with `ps2x::addSettingRow`; these are the runtime's. Each can
+also be given as its environment variable, which wins over the file.
+
+| Line | `settings.ini` | Environment | Values |
+| --- | --- | --- | --- |
+| Display Mode | `[display] fullscreen` | `PS2X_FULLSCREEN` | `off` (a window, the default), `borderless` or `exclusive`. F11 switches. |
+| Window Size | `[display] window` | `PS2X_WINDOW` | A width and a height, as `1280x720`. |
+| Aspect Ratio | `[display] aspect` | `PS2X_ASPECT` | `4:3` (the default), `16:9`, `16:10`, `21:9`, or `native`. |
+| Resolution | `[display] resolution` | `PS2X_GS_SCALE` | `1` to `8` times the game's own. From the next start. |
+| Interlacing | `[display] fields` | `PS2X_GS_FIELDS` | `whole` frames or `double` (fields, their lines doubled). From the next start. |
+| Scaling | `[display] filter` | `PS2X_FILTER` | `linear` (smooth, the default) or `nearest`. |
+| Graphics API | `[display] api` | `PS2X_GRAPHICS_API` | `opengl` (the default), `d3d12` or `vulkan`, where the build has them. From the next start. |
+| Volume | `[audio] volume` | `PS2X_VOLUME` | `0` to `100`. |
+| Mouse Camera | `[input] mouse_look` | | `on` (the default) or `off`. |
+| Mouse Sensitivity | `[input] mouse_sensitivity` | | `1.0` is the default. |
+
+Each page of the menu ends with two lines that do something when cross is
+pressed on them. Restore Defaults puts the page back to what the game's
+shipped settings file has. Quit to Desktop ends the program the way closing
+its window does: it asks first, with No as the answer it shows; right picks
+Yes, cross confirms, circle takes the question back. The launcher has its own
+Quit and does not show the line.
+
+The menu is drawn with the debug windows' library: a build without
+`PS2X_ENABLE_DEBUG_UI` has the settings file and the environment only.
+
 ## Instruction Patching
 You can patch specific instructions in the recompiled code to fix game issues or implement custom behavior.
 

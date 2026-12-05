@@ -53,6 +53,8 @@ namespace
         double chordSince = -1.0;
         bool chordSpent = false;
         bool unsaved = false;
+        bool asking = false; // Quit to Desktop has been pressed and waits for its answer
+        bool answer = false; // the answer it shows: No until it is changed
         double begun = -1.0;
         std::string notice;
         double noticeUntil = 0.0;
@@ -74,6 +76,7 @@ namespace
 
     std::atomic<bool> g_open{false};
     std::atomic<int> g_frames{0}; // frames the game may run while the menu is open
+    std::atomic<bool> g_quit{false}; // Quit to Desktop, confirmed
 
     bool scripted()
     {
@@ -342,6 +345,7 @@ namespace
                 giveValue(row, row.row.current().c_str());
         all.held = 0xFFFFu; // what is down now does not count until it has been let go
         all.repeating = 0u;
+        all.asking = false;
         all.noticeUntil = 0.0;
         ps2xInputBlock(true);
         g_frames.store(0, std::memory_order_relaxed);
@@ -380,6 +384,13 @@ namespace
         return label.empty() ? "-" : label;
     }
 
+    // Is the controller in use one with A and B on it?
+    bool xboxPad()
+    {
+        const std::string name = lowered(ps2xInputDeviceName());
+        return name.find("xbox") != std::string::npos || name.find("xinput") != std::string::npos;
+    }
+
     std::string keysFor()
     {
         const int device = ps2xInputDevice();
@@ -387,10 +398,20 @@ namespace
             return keyName(kUp) + " / " + keyName(kDown) + "  Select      " + keyName(kLeft) + " / " + keyName(kRight) +
                    "  Change      " + keyName(kL1) + " / " + keyName(kR1) + "  Page      " + keyName(kCircle) +
                    " or F2  Close";
-        const std::string name = lowered(ps2xInputDeviceName());
-        const bool xbox = name.find("xbox") != std::string::npos || name.find("xinput") != std::string::npos;
+        const bool xbox = xboxPad();
         return std::string("D-Pad  Select and Change      ") + (xbox ? "LB / RB" : "L1 / R1") + "  Page      " +
                (xbox ? "B" : "Circle") + "  Close";
+    }
+
+    // Cross or circle as the device in use has it, for a sentence: the key
+    // bound to it, A or B, or its own name.
+    std::string buttonName(uint16_t button)
+    {
+        if (ps2xInputDevice() < 0)
+            return keyName(button);
+        if (xboxPad())
+            return button == kCross ? "A" : "B";
+        return button == kCross ? "Cross" : "Circle";
     }
 
     void describe(Menu &all, double now)
@@ -421,7 +442,7 @@ namespace
         all.page = std::min(all.page, state.pages.empty() ? 0u : state.pages.size() - 1u);
         state.page = all.page;
         const std::vector<Row *> rows = state.pages.empty() ? std::vector<Row *>() : rowsOf(all, state.pages[all.page]);
-        all.line = std::min(all.line, rows.size()); // one more: the line that restores
+        all.line = std::min(all.line, rows.size() + 1u); // two more: the lines that restore and that quit
         state.line = all.line;
         for (const Row *row : rows)
         {
@@ -437,6 +458,17 @@ namespace
         ps2x::SettingsMenuLine restore;
         restore.label = "Restore Defaults";
         state.lines.push_back(std::move(restore));
+        // Quit to Desktop: once pressed it is a question, with No and Yes
+        // for its values.
+        ps2x::SettingsMenuLine quit;
+        quit.label = all.asking ? "Quit to Desktop?" : "Quit to Desktop";
+        if (all.asking)
+        {
+            quit.value = all.answer ? "Yes" : "No";
+            quit.before = all.answer;
+            quit.after = !all.answer;
+        }
+        state.lines.push_back(std::move(quit));
         if (all.line < rows.size())
         {
             const Row &row = *rows[all.line];
@@ -445,8 +477,14 @@ namespace
                 state.description += state.description.empty() ? "Takes effect the next time the game starts."
                                                                : " Takes effect the next time the game starts.";
         }
-        else
+        else if (all.line == rows.size())
             state.description = "Puts every setting on this page back to what it was at first.";
+        else if (!all.asking)
+            state.description = "Closes the game: press " + buttonName(kCross) + ", and it asks first. What you did since "
+                                "your last save is lost, as when the window is closed.";
+        else
+            state.description = "Left and right pick No or Yes, " + buttonName(kCross) + " confirms and " +
+                                buttonName(kCircle) + " goes back. What you did since your last save is lost.";
         state.keys = keysFor();
     }
 }
@@ -524,6 +562,11 @@ bool ps2x::settingsMenuOpen()
     return g_open.load(std::memory_order_acquire);
 }
 
+bool ps2x::settingsMenuQuits()
+{
+    return g_quit.load(std::memory_order_acquire);
+}
+
 const ps2x::SettingsMenuState &ps2x::settingsMenuState()
 {
     menu().drawn = true;
@@ -589,8 +632,17 @@ void ps2x::settingsMenuFrame()
     else
         all.repeating = 0u;
 
+    // While Quit to Desktop asks, circle and START take the question back
+    // and leave the menu open.
+    if (all.asking && !toggle && (pressed & (kCircle | kStart)) != 0u)
+    {
+        all.asking = false;
+        describe(all, now);
+        return;
+    }
     if (toggle || (pressed & (kCircle | kStart)) != 0u)
     {
+        all.asking = false;
         close(all, now);
         describe(all, now);
         return;
@@ -599,12 +651,15 @@ void ps2x::settingsMenuFrame()
     const std::vector<std::string> pages = pagesOf(all);
     if (!pages.empty())
     {
+        // A question that is walked away from is answered No.
+        if ((pressed & (kR1 | kL1 | kDown | kUp)) != 0u)
+            all.asking = false;
         if ((pressed & kR1) != 0u)
             all.page = (all.page + 1u) % pages.size(), all.line = 0;
         if ((pressed & kL1) != 0u)
             all.page = (all.page + pages.size() - 1u) % pages.size(), all.line = 0;
         const std::vector<Row *> rows = rowsOf(all, pages[std::min(all.page, pages.size() - 1u)]);
-        const size_t lines = rows.size() + 1u;
+        const size_t lines = rows.size() + 2u;
         if ((pressed & kDown) != 0u)
             all.line = (all.line + 1u) % lines;
         if ((pressed & kUp) != 0u)
@@ -620,9 +675,43 @@ void ps2x::settingsMenuFrame()
             if ((pressed & kCross) != 0u)
                 choose(all, row, row.shown < 0 ? 0 : (row.shown + 1) % count);
         }
-        else if ((pressed & kCross) != 0u)
-            for (Row *row : rows)
-                choose(all, *row, static_cast<int>(ps2x::settingDefault(row->row)));
+        else if (all.line == rows.size())
+        {
+            if ((pressed & kCross) != 0u)
+                for (Row *row : rows)
+                    choose(all, *row, static_cast<int>(ps2x::settingDefault(row->row)));
+        }
+        else if (!all.asking)
+        {
+            // Quit to Desktop: it asks, and No is the answer it starts on.
+            if ((pressed & kCross) != 0u)
+            {
+                all.asking = true;
+                all.answer = false;
+            }
+        }
+        else
+        {
+            if ((pressed & kRight) != 0u)
+                all.answer = true;
+            if ((pressed & kLeft) != 0u)
+                all.answer = false;
+            if ((pressed & kCross) != 0u)
+            {
+                if (!all.answer)
+                    all.asking = false;
+                else
+                {
+                    // What was changed here is in the file since it was
+                    // changed, unless the file could not be written then:
+                    // once more. The menu stays open, and the game still,
+                    // for the moment the host's loop takes to hear of it.
+                    if (all.unsaved && ps2x::saveSettings())
+                        all.unsaved = false;
+                    g_quit.store(true, std::memory_order_release);
+                }
+            }
+        }
     }
     describe(all, now);
 }

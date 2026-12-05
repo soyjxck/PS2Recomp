@@ -12,6 +12,11 @@
 // closes, and into effect at once where the line knows how (`apply`); the
 // others say that they wait for the next start.
 //
+// Every page ends with two lines that do something, with cross: Restore
+// Defaults, and Quit to Desktop, which asks first (No is what it shows; right
+// for Yes, cross to confirm, circle to take the question back) and then ends
+// the program as closing its window does.
+//
 // The runtime puts in the lines for the picture; a game adds its own, or
 // its own in the place of one of those, with addSettingRow() before the
 // window opens (a game override's apply function is a good place). The menu
@@ -118,6 +123,11 @@ namespace ps2x
 
     // Is it open? Any thread.
     bool settingsMenuOpen();
+
+    // Quit to Desktop has been confirmed: the host's loop asks after each
+    // frame, beside whether the window was closed, and ends the same way.
+    // Any thread.
+    bool settingsMenuQuits();
 }
 
 // The drawing, with the debug windows' library (ps2_settings_menu_ui.cpp):
