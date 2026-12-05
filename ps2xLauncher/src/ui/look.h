@@ -12,6 +12,7 @@
 #define IMGUI_DEFINE_MATH_OPERATORS
 #endif
 #include "imgui.h"
+#include "ps2x_launcher.h" // Picture
 
 #include <cstdint>
 #include <filesystem>
@@ -60,6 +61,14 @@ namespace ps2x::launcher::look
         float width = 0, height = 0;
         bool set() const { return texture != ImTextureID_Invalid && width > 0 && height > 0; }
     };
+
+    // An outline as a picture `size` pixels square: white, its alpha how
+    // much of each pixel the outline covers. The outline is closed polylines
+    // in a unit square (`xy`: x, y, ...; `counts`: the points of each of the
+    // `contours`), filled where the winding number is not zero. The footer's
+    // link icons (ui/link_icons.h) are made with it at the size they are
+    // drawn, so they are sharp in a window of any size.
+    Picture outlinePicture(const float *xy, const int *counts, int contours, int size);
 
     // The widgets' state and the frame's measures; a page derives from it.
     struct Kit

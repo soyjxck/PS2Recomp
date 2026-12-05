@@ -1,5 +1,6 @@
-// The native file and folder pickers on Windows. Kept apart from the pages:
-// <windows.h> and raylib.h do not go in one file (CloseWindow, Rectangle).
+// The native file and folder pickers on Windows, and the browser a link is
+// opened in. Kept apart from the pages: <windows.h> and raylib.h do not go in
+// one file (CloseWindow, Rectangle).
 #if defined(_WIN32)
 #include "ui/ui.h"
 
@@ -7,6 +8,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <shellapi.h>
 #include <shobjidl.h>
 
 namespace ps2x::launcher
@@ -82,6 +84,13 @@ namespace ps2x::launcher
     {
         const auto picked = pick(window, title, true);
         return picked.empty() ? std::filesystem::path() : picked.front();
+    }
+
+    void openLink(const std::string &url)
+    {
+        if (url.compare(0, 8, "https://") != 0)
+            return;
+        ShellExecuteW(nullptr, L"open", widen(url.c_str()).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
     }
 }
 #endif

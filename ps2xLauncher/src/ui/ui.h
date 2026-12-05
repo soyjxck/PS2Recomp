@@ -19,6 +19,11 @@ namespace ps2x::launcher
     std::vector<std::filesystem::path> pickFiles(void *window, const char *title);
     std::filesystem::path pickFolder(void *window, const char *title);
 
+    // An https address in the player's browser, by the system's own handler
+    // for links (ShellExecute; `open` on a Mac; xdg-open elsewhere). Not
+    // waited for; anything that is not an https address is left alone.
+    void openLink(const std::string &url);
+
     // What a page's frame comes to: nothing yet, start the game, quit, or go
     // to the other page (the launcher's Game Files; the setup's Close).
     enum Result { kGoOn = -1, kPlay = 0, kQuit = 1, kOtherPage = 2 };

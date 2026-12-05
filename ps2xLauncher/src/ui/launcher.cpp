@@ -10,13 +10,18 @@
 //             GitHub as it opened (update/update.h), offered by a line in the
 //             footer: its notes, and Install Update, which replaces the
 //             program's files and starts the new one
+//   Credits   where the game names any (Game::credits): whose work the port
+//             is built on, each with its owner's line, opened by a word in
+//             the footer
 //
-// Game Files, in the footer, is the setup (ui/setup.cpp). The look - Inter,
-// the colours, the picture, the widgets - is the setup's too (ui/look.h).
+// Game Files, in the footer, is the setup (ui/setup.cpp); at the footer's
+// right are the links the game gives (Game::githubUrl, Game::kofiUrl), each
+// with its icon, opened in the player's browser. The look - Inter, the
+// colours, the picture, the widgets - is the setup's too (ui/look.h).
 // Keyboard, mouse and controller all work.
 //
-// Tests: <ENVIRONMENT>_LAUNCHER_OPEN=settings[:<n>]|update opens a panel at
-// start (n: the settings page, from 0); <ENVIRONMENT>_LAUNCHER_GRAB=<prefix>
+// Tests: <ENVIRONMENT>_LAUNCHER_OPEN=settings[:<n>]|update|credits opens a
+// panel at start (n: the settings page, from 0); <ENVIRONMENT>_LAUNCHER_GRAB=<prefix>
 // saves the window as <prefix>_0.png once it has settled;
 // <ENVIRONMENT>_LAUNCHER_AUTO=quit then closes it, =play presses Play, =update
 // installs the release the check finds and starts it (the program started
@@ -28,6 +33,7 @@
 #include "ui/window.h"
 #include "game.h"
 #include "install/install.h"
+#include "ui/link_icons.h" // generated: the footer links' icons, as outlines
 #include "runtime/ps2_input_bindings.h"
 #include "runtime/ps2_settings.h"
 #include "runtime/ps2_settings_menu.h"
@@ -40,9 +46,11 @@
 #endif
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
 #include <map>
 #include <memory>
 
@@ -144,7 +152,7 @@ namespace ps2x::launcher
         }
 #endif
 
-        enum class Panel { None, Settings, Update };
+        enum class Panel { None, Settings, Update, Credits };
 
         struct Launcher : Page
         {
@@ -169,6 +177,10 @@ namespace ps2x::launcher
             bool captureByMouse = false;         // it was begun with a click: the click's double is not the binding
             double captureAt = kLongAgo;
             bool releaseAwaited = false; // a mouse button ended a capture and is still down
+
+            // the footer links' icons, made at the size they are first drawn
+            Art iconGithub, iconKofi;
+            bool iconsMade = false;
 
 #if defined(PS2X_LAUNCHER_UPDATES)
             UpdateTarget target;
@@ -206,6 +218,12 @@ namespace ps2x::launcher
                         values[bindingKey(i)] = value;
                 startUpdates();
                 readTestEnvironment();
+            }
+
+            ~Launcher() override
+            {
+                dropArt(iconGithub);
+                dropArt(iconKofi);
             }
 
             // ---- the settings file ---------------------------------------
@@ -456,8 +474,122 @@ namespace ps2x::launcher
                 }
 #endif
                 // Game Files: the setup, for the disc
-                return footerLink("##gamefiles", "Game Files", x, y, alpha(kDim, 0.9f), !working(), &width) ? kOtherPage
-                                                                                                         : kGoOn;
+                const int result =
+                    footerLink("##gamefiles", "Game Files", x, y, alpha(kDim, 0.9f), !working(), &width) ? kOtherPage : kGoOn;
+                // Credits, where the game names any: whose work the port is built on
+                if (!game().credits.empty())
+                {
+                    x += width + px(26);
+                    if (refocus == Panel::Credits)
+                    {
+                        ImGui::SetKeyboardFocusHere();
+                        refocus = Panel::None;
+                    }
+                    if (footerLink("##credits", "Credits", x, y, alpha(kDim, 0.9f), !working(), &width))
+                    {
+                        if (panel != Panel::Credits)
+                            openPanel(Panel::Credits);
+                        else // its own word again: closed
+                            panel = Panel::None;
+                    }
+                }
+                footerLinks(y);
+                return result;
+            }
+
+            // a link at the footer's right, ending at `right`: its icon and its
+            // name, the page opened in the browser; its left edge comes back
+            float iconLink(const char *id, const Art &icon, const char *name, const char *url, float right, float y)
+            {
+                ImDrawList *draw = ImGui::GetWindowDrawList();
+                const ImVec2 size = textSize(F.semibold, 13, name);
+                const float side = icon.set() ? icon.width : 0.0f, gap = icon.set() ? px(7) : 0.0f;
+                const ImVec2 at(std::floor(right - side - gap - size.x), y);
+                ImGui::SetCursorScreenPos(ImVec2(at.x - px(6), at.y - px(4)));
+                const bool pressed = hit(id, ImVec2(side + gap + size.x + px(12), size.y + px(8)));
+                const bool hot = hotItem();
+                const ImU32 colour = hot ? kText : alpha(kDim, 0.9f);
+                if (icon.set())
+                {
+                    const float top = std::floor(at.y + (size.y - side) / 2);
+                    draw->AddImage(icon.texture, ImVec2(at.x, top), ImVec2(at.x + side, top + side), ImVec2(0, 0),
+                                   ImVec2(1, 1), colour);
+                }
+                const float textX = at.x + side + gap;
+                draw->AddText(F.semibold, px(13), ImVec2(textX, at.y), colour, name);
+                if (hot)
+                    draw->AddLine(ImVec2(textX, at.y + size.y + px(1)), ImVec2(textX + size.x, at.y + size.y + px(1)), accent,
+                                  px(1.5f));
+                if (pressed && cooldown == 0)
+                    openLink(url);
+                return at.x;
+            }
+
+            // The links the game gives, at the footer's right: the port's page
+            // on GitHub, and its author's on Ko-fi after it.
+            void footerLinks(float y)
+            {
+                const Game &g = game();
+                if (!*g.githubUrl && !*g.kofiUrl)
+                    return;
+                if (!iconsMade)
+                {
+                    iconsMade = true;
+                    const int size = std::clamp(static_cast<int>(std::lround(px(16))), 12, 128);
+                    iconGithub = makeArt(outlinePicture(kIconGithubXY, kIconGithubCounts,
+                                                        static_cast<int>(std::size(kIconGithubCounts)), size));
+                    iconKofi = makeArt(
+                        outlinePicture(kIconKofiXY, kIconKofiCounts, static_cast<int>(std::size(kIconKofiCounts)), size));
+                }
+                float right = W - px(56);
+                if (*g.kofiUrl)
+                    right = iconLink("##kofi", iconKofi, "Ko-fi", g.kofiUrl, right, y) - px(26);
+                if (*g.githubUrl)
+                    iconLink("##github", iconGithub, "GitHub", g.githubUrl, right, y);
+            }
+
+            // ---- the Credits panel ---------------------------------------
+
+            // Whose work the port is built on, as the game names it
+            // (Game::credits), in two columns: a name, what it does here and
+            // its owner's line. The game's note is at the panel's foot.
+            void creditsPanel(ImVec2 body, ImVec2 size)
+            {
+                const std::vector<Credit> &credits = game().credits;
+                const char *note = game().creditsNote;
+                float foot = 0;
+                if (*note)
+                {
+                    foot = px(64);
+                    ImDrawList *draw = ImGui::GetWindowDrawList();
+                    const float y = body.y + size.y - px(44);
+                    draw->AddLine(ImVec2(body.x, y - px(16)), ImVec2(body.x + size.x, y - px(16)), kLine);
+                    // from the foot's top; centred on it once it is longer than the two lines that fit below there
+                    const float height = textSize(F.regular, 13, note, size.x).y;
+                    draw->AddText(F.regular, px(13), ImVec2(body.x, std::min(y + px(4), y + (px(40) - height) / 2)), kDim,
+                                  note, nullptr, size.x);
+                }
+                const int count = static_cast<int>(credits.size()), half = (count + 1) / 2;
+                const float gap = px(28), width = (size.x - gap) / 2;
+                for (int column = 0; column < 2; ++column)
+                {
+                    ImGui::SetCursorScreenPos(ImVec2(body.x + static_cast<float>(column) * (width + gap), body.y));
+                    ImGui::BeginChild(column ? "##credits1" : "##credits0", ImVec2(width, size.y - foot), ImGuiChildFlags_None,
+                                      ImGuiWindowFlags_NoBackground);
+                    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, px(3)));
+                    for (int i = column ? half : 0; i < (column ? count : half); ++i)
+                    {
+                        const Credit &credit = credits[static_cast<size_t>(i)];
+                        para(F.semibold, 15, kText, credit.name);
+                        if (*credit.role)
+                            para(F.regular, 13, kDim, credit.role);
+                        if (*credit.owner)
+                            para(F.regular, 12, kFaint, credit.owner);
+                        ImGui::Dummy(ImVec2(0, px(11)));
+                    }
+                    ImGui::PopStyleVar();
+                    ImGui::EndChild();
+                }
             }
 
             // ---- the Settings panel --------------------------------------
@@ -945,13 +1077,20 @@ namespace ps2x::launcher
                 if (panel != Panel::None)
                 {
                     ImVec2 body, size;
-                    const bool settings = panel == Panel::Settings;
+                    const bool settings = panel == Panel::Settings, credits = panel == Panel::Credits;
                     const std::string sub = settings ? std::string("Saved to ") + ps2x::settingsPath() +
                                                            " as you change them; used at the next start."
+                                           : credits ? "The work this port is built on."
                                                      : "A newer release of the port, from its GitHub page.";
-                    const bool close = panelFrame(settings ? "Settings" : "Update", sub.c_str(), panelIn(), true, &body, &size);
+                    const bool close = panelFrame(settings ? "Settings" : credits ? "Credits" : "Update", sub.c_str(),
+                                                  panelIn(), true, &body, &size);
                     if (settings)
                         settingsPanel(body, size);
+                    else if (credits)
+                    {
+                        creditsPanel(body, size);
+                        focusPanel = false; // nothing in it takes the focus
+                    }
                     else
                         updatePanel(body, size);
                     const bool back = backPressed() && capture < 0 && cooldown == 0;
@@ -984,7 +1123,8 @@ namespace ps2x::launcher
                 {
                     panel = std::strncmp(open, "settings", 8) == 0 ? Panel::Settings
                             : std::strncmp(open, "update", 6) == 0 ? Panel::Update
-                                                                   : Panel::None;
+                            : std::strncmp(open, "credits", 7) == 0 && !game().credits.empty() ? Panel::Credits
+                                                                                               : Panel::None;
                     if (const char *colon = std::strchr(open, ':'))
                         page = std::clamp(std::atoi(colon + 1), 0, static_cast<int>(pages.size()) - 1);
                 }

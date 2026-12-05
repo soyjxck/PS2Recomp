@@ -1,11 +1,17 @@
 // The file and folder pickers on macOS and Linux, through the
 // system's own helpers (osascript; zenity or kdialog), so that nothing but
-// C++ is built. Where there is none, files are dropped on the window.
+// C++ is built. Where there is none, files are dropped on the window. And
+// the browser a link is opened in, by the desktop's own opener.
 #if !defined(_WIN32)
 #include "ui/ui.h"
 
 #include <cstdio>
 #include <cstdlib>
+
+#include <spawn.h>
+#include <sys/types.h>
+
+extern char **environ;
 
 namespace ps2x::launcher
 {
@@ -90,6 +96,22 @@ namespace ps2x::launcher
     std::filesystem::path pickFolder(void *, const char *title)
     {
         return pick(title, true);
+    }
+
+    void openLink(const std::string &url)
+    {
+        if (url.compare(0, 8, "https://") != 0)
+            return;
+        // Started with its arguments as they are (no shell reads the
+        // address), and not waited for.
+#if defined(__APPLE__)
+        const char *opener = "/usr/bin/open";
+#else
+        const char *opener = "xdg-open";
+#endif
+        char *const arguments[] = {const_cast<char *>(opener), const_cast<char *>(url.c_str()), nullptr};
+        pid_t child = 0;
+        posix_spawnp(&child, opener, nullptr, nullptr, arguments, environ);
     }
 }
 #endif

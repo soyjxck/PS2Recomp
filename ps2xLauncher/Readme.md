@@ -36,6 +36,12 @@ of the game's own.
   and every other line left as it was. Restore Defaults goes back to the
   values of the settings file the port ships.
 - *Game Files*, in the footer, opens the setup again.
+- *Credits*, in the footer of a game that names any: whose work the port is
+  built on, each with what it does there and its owner's line, and a note of
+  the game's at the foot.
+- At the footer's right, of a game that gives their addresses: links to the
+  port's page on GitHub and to its author's on Ko-fi, each with its icon.
+  They open in the player's browser, by the system's own handler for links.
 - *Update*, in the footer when the port's GitHub repository has a newer
   release (Windows): its notes, and Install Update, which replaces the
   program's files, never the installed game or the player's settings, and
@@ -59,8 +65,10 @@ controller all reach.
 game's name and title, the program's name, the prefix of its environment
 variables, its version, the disc's serial, executable and SHA-1, an accent
 colour, the function that adds its lines to the settings menu, the settings
-file it ships, where its releases are, and the runtime's entry point. Two
-things are worth a word:
+file it ships, where its releases are, and the runtime's entry point. What a
+game leaves out is not shown: `credits` and `creditsNote` are the Credits
+panel, `githubUrl` and `kofiUrl` the footer's links, and a launcher without
+them has neither. Two things are worth a word:
 
 - **The picture.** Nothing of a game ships with its port, so the picture
   behind the windows is made from the player's install: `Game::keyArt` is
@@ -105,7 +113,7 @@ the game, and rebuild them all.
 | `<PREFIX>_SETUP_ADD=<path>` | Adds a file or folder as the setup's buttons would. |
 | `<PREFIX>_SETUP_AUTO=<n>` | Presses the primary button of the setup's next n pages. With `<PREFIX>_LAUNCHER_AUTO=quit` as well, the page an install ends on is closed once saved, and the launcher behind it quits: the test ends by itself. |
 | `<PREFIX>_SETUP_GRAB=<prefix>` | Every page of the setup saved as `<prefix>_<n>.png`. |
-| `<PREFIX>_LAUNCHER_OPEN=settings[:<n>]` or `update` | Opens a panel of the launcher at start; n is the settings page, from 0. |
+| `<PREFIX>_LAUNCHER_OPEN=settings[:<n>]`, `update` or `credits` | Opens a panel of the launcher at start; n is the settings page, from 0. |
 | `<PREFIX>_LAUNCHER_KEYS=Down,Space,...` | Presses those keys, one every 12 frames: Up, Down, Left, Right, Space, Enter, Esc, Tab, L1, R1. |
 | `<PREFIX>_LAUNCHER_GRAB=<prefix>` | The launcher saved as `<prefix>_0.png` once it has settled. |
 | `<PREFIX>_LAUNCHER_AUTO=quit`, `play` or `update` | Closes the launcher once it has settled, presses Play, or installs the update the check finds; the program an update restarts closes by itself, without a check of its own. |
@@ -115,3 +123,12 @@ the game, and rebuild them all.
 
 Inter 4.1, SIL Open Font License 1.1: `fonts/inter/LICENSE.txt`. A port that
 ships the program ships that text with it.
+
+## Icons
+
+The footer's links are drawn with GitHub's mark, from Octicons (MIT), and
+Ko-fi's icon, from Simple Icons (CC0): `icons/LICENSE.txt`, which a port that
+shows the links ships as well. Both are their owners' trademarks, used only
+to link to them. `icons/make_link_icons.py` turns the two pictures beside it
+into the outlines of `src/ui/link_icons.h`, which the launcher fills at the
+size it draws them.

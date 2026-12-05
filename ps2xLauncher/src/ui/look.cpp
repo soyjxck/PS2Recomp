@@ -9,6 +9,8 @@
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
+#include <utility>
+#include <vector>
 
 namespace ps2x::launcher::look
 {
@@ -60,6 +62,50 @@ namespace ps2x::launcher::look
         else
             std::snprintf(text, sizeof(text), "%.0f MB", static_cast<double>(bytes) / 1048576.0);
         return text;
+    }
+
+    Picture outlinePicture(const float *xy, const int *counts, int contours, int size)
+    {
+        // Each row of samples (4 by 4 a pixel): where the outline crosses it
+        // and which way, then the spans the winding number is not zero in.
+        const int samples = 4, rows = size * samples;
+        std::vector<uint8_t> covered(static_cast<size_t>(size) * static_cast<size_t>(size));
+        std::vector<std::pair<float, int>> crossings;
+        for (int row = 0; row < rows; ++row)
+        {
+            const float y = (static_cast<float>(row) + 0.5f) / static_cast<float>(rows);
+            crossings.clear();
+            const float *points = xy;
+            for (int contour = 0; contour < contours; points += 2 * counts[contour], ++contour)
+                for (int i = 0; i < counts[contour]; ++i)
+                {
+                    const int next = (i + 1) % counts[contour];
+                    const float x0 = points[2 * i], y0 = points[2 * i + 1];
+                    const float x1 = points[2 * next], y1 = points[2 * next + 1];
+                    if ((y0 <= y) != (y1 <= y))
+                        crossings.push_back({x0 + (y - y0) / (y1 - y0) * (x1 - x0), y1 > y0 ? 1 : -1});
+                }
+            std::sort(crossings.begin(), crossings.end());
+            int winding = 0;
+            for (size_t k = 0; k + 1 < crossings.size(); ++k)
+            {
+                winding += crossings[k].second;
+                if (winding == 0)
+                    continue;
+                const float scale = static_cast<float>(rows);
+                const int from = std::max(0, static_cast<int>(std::ceil(crossings[k].first * scale - 0.5f)));
+                const int to = std::min(rows - 1, static_cast<int>(std::ceil(crossings[k + 1].first * scale - 0.5f)) - 1);
+                for (int column = from; column <= to; ++column)
+                    ++covered[static_cast<size_t>(row / samples) * static_cast<size_t>(size) +
+                              static_cast<size_t>(column / samples)];
+            }
+        }
+        Picture picture;
+        picture.width = picture.height = size;
+        picture.rgba.assign(covered.size() * 4u, 255);
+        for (size_t i = 0; i < covered.size(); ++i)
+            picture.rgba[i * 4u + 3u] = static_cast<uint8_t>(covered[i] * 255 / (samples * samples));
+        return picture;
     }
 
     void loadFonts(Fonts &fonts)

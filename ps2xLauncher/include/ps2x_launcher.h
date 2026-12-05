@@ -67,6 +67,16 @@ namespace ps2x::launcher
         const char *value = "";
     };
 
+    // An entry of the launcher's Credits panel: whose work it is, what it
+    // does in the port, and its owner's line (who holds it, under which
+    // licence). The last two may be "".
+    struct Credit
+    {
+        const char *name = "";  // "PS2Recomp"
+        const char *role = "";  // "The recompiler and the runtime."
+        const char *owner = ""; // "ran-j and its contributors. GPL-3.0."
+    };
+
     struct Game
     {
         // "Drakengard 2": in sentences and window titles ("Drakengard 2 Recompiled").
@@ -115,6 +125,22 @@ namespace ps2x::launcher
         // a player has none, and it is what Restore Defaults goes back to, in
         // the launcher and in the game's own settings menu.
         const char *defaultSettings = "";
+
+        // The launcher's Credits panel, opened by a word in its footer: who
+        // made the port, what it is built on with each licence, thanks. In
+        // two columns, in this order. Empty for a port that shows none: the
+        // footer then has no such word.
+        std::vector<Credit> credits;
+        // A sentence or two at the panel's foot (where the full notices are,
+        // whose the game's names are), or "".
+        const char *creditsNote = "";
+
+        // Links at the right of the launcher's footer, each with its icon,
+        // opened in the player's browser: the port's page on GitHub, and
+        // where its author can be thanked on Ko-fi. Whole https addresses;
+        // "" for a link the port does not show.
+        const char *githubUrl = "";
+        const char *kofiUrl = "";
 
         // What tools start a game from a source tree with; keep the two in step.
         std::vector<EnvironmentDefault> environmentDefaults;
