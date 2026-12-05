@@ -19,6 +19,8 @@
 #include "raylib.h"
 #include "rlgl.h"
 
+#include "ps2_achievements_popup_ui.h" // the pop-up of an unlocked achievement, drawn
+
 #include <algorithm>
 #include <cfloat>
 #include <cstdio>
@@ -321,6 +323,20 @@ void ps2xDrawSettingsMenu(const ps2x::SettingsMenuState &menu)
                                     ImVec2(right + 10.0f * unit, ruleY - 12.0f * unit), kDim);
 }
 
+// An unlocked achievement's pop-up (runtime/ps2_achievements.h), in the
+// menu's typeface and on the same list, over everything else.
+void ps2xDrawAchievementPopup()
+{
+    ps2x::achievements::Popup popup;
+    if (!ps2x::achievements::popupFrame(popup))
+        return;
+    const ImVec2 screen = ImGui::GetIO().DisplaySize;
+    if (screen.x < 64.0f || screen.y < 64.0f)
+        return;
+    ps2x::achievements::ui::drawPopup(ImGui::GetForegroundDrawList(), g_font ? g_font : ImGui::GetFont(), screen,
+                                      std::clamp(screen.y / 720.0f, 0.6f, 4.0f), popup);
+}
+
 void ps2xGrabSettingsMenu(const ps2x::SettingsMenuState &menu)
 {
     static const std::string prefix = []
@@ -375,6 +391,7 @@ void ps2xGrabSettingsMenu(const ps2x::SettingsMenuState &menu)
 
 void ps2xSetupSettingsMenuUi() {}
 void ps2xDrawSettingsMenu(const ps2x::SettingsMenuState &) {}
+void ps2xDrawAchievementPopup() {}
 void ps2xGrabSettingsMenu(const ps2x::SettingsMenuState &) {}
 
 #endif

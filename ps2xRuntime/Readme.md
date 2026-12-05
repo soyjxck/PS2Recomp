@@ -271,6 +271,13 @@ nothing of this runs or is written.
 * **Casual.** An unlock made while a cheat or a test's switch was on is kept
   as a casual one and listed as such. It stays checked, and becomes a plain
   one the first time its rule fires in a run without.
+* **The pop-up** slides in at the window's top right corner, one at a time,
+  for six seconds: a cup, the title, what it was for, the points. It is drawn
+  with the settings menu's library on the menu's path, so under OpenGL,
+  Direct3D 12 and Vulkan alike, and not in a build without
+  `PS2X_ENABLE_DEBUG_UI`. The drawing is `src/lib/ps2_achievements_popup_ui.h`,
+  which `ps2_settings_menu_ui.cpp` includes: a game's CMake lists no new
+  source for it.
 
 | Line | `settings.ini` | Environment | Values |
 | --- | --- | --- | --- |

@@ -4,6 +4,7 @@
 #include "ps2_runtime_macros.h"
 #include "ps2_log.h"
 #include "runtime/ee_scheduler.h"
+#include "runtime/ps2_achievements.h"
 #include "runtime/ps2_settings_menu.h"
 #include "runtime/ps2_video.h"
 
@@ -2231,7 +2232,10 @@ void PS2DebugPanel::draw(PS2Runtime &runtime)
     const ps2x::SettingsMenuState &settingsMenu = ps2x::settingsMenuState();
     const bool settingsMenuShows = settingsMenu.open || settingsMenu.noticeStrength > 0.0f || !settingsMenu.overlay.empty();
     ps2xInputSetUiOpen(m_visible || settingsMenu.open); // these need the mouse, or let it go
-    if (!m_visible && !settingsMenuShows)
+    // An unlocked achievement's pop-up is drawn in that frame as well, and
+    // has one opened for it while it shows.
+    const bool achievementShows = ps2x::achievements::popupDue();
+    if (!m_visible && !settingsMenuShows && !achievementShows)
     {
         return;
     }
@@ -2240,6 +2244,10 @@ void PS2DebugPanel::draw(PS2Runtime &runtime)
     if (settingsMenuShows)
     {
         ps2xDrawSettingsMenu(settingsMenu);
+    }
+    if (achievementShows)
+    {
+        ps2xDrawAchievementPopup();
     }
     if (!m_visible)
     {
