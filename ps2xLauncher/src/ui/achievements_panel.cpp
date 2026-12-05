@@ -1,6 +1,10 @@
-// The launcher's Achievements panel: see ui/achievements_panel.h.
+// The launcher's Achievements panel: see ui/achievements_panel.h. What the
+// panel says itself is in the player's language (runtime/ps2_lang.h); an
+// entry's title and description, and the headings of the list, are the
+// list's own, as the game wrote them.
 #include "ui/achievements_panel.h"
 #include "game.h"
+#include "runtime/ps2_lang.h"
 
 #include <algorithm>
 #include <cfloat>
@@ -30,10 +34,18 @@ namespace ps2x::launcher
 #else
             localtime_r(&time, &parts);
 #endif
-            static const char *const months[12] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
-                                                   "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
-            return std::to_string(parts.tm_mday) + " " + months[parts.tm_mon % 12] + " " +
-                   std::to_string(parts.tm_year + 1900);
+            static const char *const months[12] = {TR_NOOP("Jan"), TR_NOOP("Feb"), TR_NOOP("Mar"), TR_NOOP("Apr"),
+                                                   TR_NOOP("May"), TR_NOOP("Jun"), TR_NOOP("Jul"), TR_NOOP("Aug"),
+                                                   TR_NOOP("Sep"), TR_NOOP("Oct"), TR_NOOP("Nov"), TR_NOOP("Dec")};
+            // TRANSLATORS: a date: {1} the day, {2} the month's short name, {3} the year ("4 Oct 2026")
+            return trf("{1} {2} {3}", parts.tm_mday, tr(months[parts.tm_mon % 12]), parts.tm_year + 1900);
+        }
+
+        // "15 of 250 points", in the form the language has for that many in all.
+        std::string pointsOf(int have, int all)
+        {
+            // TRANSLATORS: Points of achievements: {1} the player's, {2} all there are, which the form goes by.
+            return trnf(static_cast<uint64_t>(std::max(all, 0)), "{1} of {2} point", "{1} of {2} points", have, all);
         }
 
         // A cup `size` high, its middle at `centre`: a bowl, two handles, a
@@ -96,17 +108,23 @@ namespace ps2x::launcher
 
             // At the right: the points, and when.
             const float rightWidth = kit.px(132), rightX = at.x + width - rightWidth - kit.px(12);
-            const std::string points = std::to_string(entry.points) + (entry.points == 1 ? " point" : " points");
+            // TRANSLATORS: What an achievement is worth, at the right of its line in the launcher.
+            const std::string points =
+                trnf(static_cast<uint64_t>(std::max(entry.points, 0)), "{1} point", "{1} points", entry.points);
             draw->AddText(kit.F.semibold, kit.px(12.5f), ImVec2(rightX, at.y + kit.px(14)), entry.unlocked ? mark : kDim,
                           points.c_str());
-            std::string when = "Locked";
+            // TRANSLATORS: Under an achievement's points: it has not been unlocked. An unlocked one has its date
+            // there, or "Unlocked" where the date is not known.
+            std::string when = tr("Locked");
             if (entry.unlocked)
             {
                 when = dateText(entry.when);
                 if (when.empty())
-                    when = "Unlocked";
+                    when = tr("Unlocked");
+                // TRANSLATORS: After the date of an achievement that was unlocked with a cheat on: "5 Dec 2026 ·
+                // casual". The note that slides in says CASUAL for the same.
                 if (casual)
-                    when += std::string(kSeparator) + "casual";
+                    when += std::string(kSeparator) + tr("casual");
             }
             draw->AddText(kit.F.regular, kit.px(12.5f), ImVec2(rightX, at.y + kit.px(36)), entry.unlocked ? kDim : kFaint,
                           when.c_str());
@@ -137,8 +155,7 @@ namespace ps2x::launcher
     {
         if (!listed)
             return {};
-        return std::to_string(totals.unlocked) + " of " + std::to_string(totals.entries) + kSeparator +
-               std::to_string(totals.unlockedPoints) + " of " + std::to_string(totals.points) + " points";
+        return trf("{1} of {2}", totals.unlocked, totals.entries) + kSeparator + pointsOf(totals.unlockedPoints, totals.points);
     }
 
     void AchievementsPanel::draw(Kit &kit, ImVec2 body, ImVec2 size, bool focus)
@@ -156,11 +173,14 @@ namespace ps2x::launcher
         // How far along: the share, the counts, the bar.
         const int share = totals.entries ? (totals.unlocked * 100 + totals.entries / 2) / totals.entries : 0;
         const std::string big = std::to_string(share) + "%";
-        const std::string line = std::to_string(totals.unlocked) + " of " + std::to_string(totals.entries) +
-                                 (totals.entries == 1 ? " achievement unlocked" : " achievements unlocked");
-        std::string under = std::to_string(totals.unlockedPoints) + " of " + std::to_string(totals.points) + " points";
+        // TRANSLATORS: At the top of the launcher's Achievements panel: {1} unlocked of {2} in all, which the
+        // form goes by.
+        const std::string line = trnf(static_cast<uint64_t>(std::max(totals.entries, 0)), "{1} of {2} achievement unlocked",
+                                      "{1} of {2} achievements unlocked", totals.unlocked, totals.entries);
+        std::string under = pointsOf(totals.unlockedPoints, totals.points);
+        // TRANSLATORS: After the points: how many of the unlocked ones were unlocked with a cheat on.
         if (totals.casual > 0)
-            under += std::string(kSeparator) + std::to_string(totals.casual) + " casual (with a cheat on)";
+            under += std::string(kSeparator) + trf("{1} casual (with a cheat on)", totals.casual);
         const ImVec2 top = ImGui::GetCursorScreenPos();
         draw->AddText(kit.F.display, kit.px(38), top, kText, big.c_str());
         const float beside = top.x + kit.textSize(kit.F.display, 38, big.c_str()).x + kit.px(16);
@@ -170,8 +190,10 @@ namespace ps2x::launcher
         kit.progress(totals.entries ? static_cast<float>(totals.unlocked) / static_cast<float>(totals.entries) : 0.0f);
         ImGui::Dummy(ImVec2(0, kit.px(12)));
 
-        // All, Unlocked, Locked: L1 and R1 move between them too.
-        static const char *const filters[3] = {"All", "Unlocked", "Locked"};
+        // All, Unlocked, Locked: L1 and R1 move between them too. (As tabs
+        // they are not the words of an entry's state in every language: the
+        // context tells them apart.)
+        const char *const filters[3] = {trc("filter", "All"), trc("filter", "Unlocked"), trc("filter", "Locked")};
         if (ImGui::IsKeyPressed(ImGuiKey_GamepadL1))
             filter = (filter + 2) % 3;
         if (ImGui::IsKeyPressed(ImGuiKey_GamepadR1))

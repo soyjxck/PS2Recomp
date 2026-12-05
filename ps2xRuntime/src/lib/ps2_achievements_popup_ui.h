@@ -7,8 +7,14 @@
 // the settings menu, which has the library, a list to draw on and a typeface:
 // it is laid out in the same units, 1/720 of the window's height, and takes
 // no input.
+//
+// Its own words (the line at its top, the points) are in the player's
+// language (runtime/ps2_lang.h), so the text here is taken a character of
+// UTF-8 at a time, not a byte. The entry's title and what it was for are the
+// list's, as the game wrote them.
 
 #include "runtime/ps2_achievements.h"
+#include "runtime/ps2_lang.h"
 
 #include "imgui.h"
 
@@ -43,6 +49,17 @@ namespace ps2x::achievements::ui
                             ImVec2(centre.x + size * 0.24f, centre.y + size * 0.45f), colour, size * 0.05f);
     }
 
+    // Where the character of UTF-8 that begins at `at` ends.
+    inline const char *characterEnd(const char *at)
+    {
+        if (*at == '\0')
+            return at;
+        ++at;
+        while ((static_cast<unsigned char>(*at) & 0xC0u) == 0x80u)
+            ++at;
+        return at;
+    }
+
     // `text` cut to at most `lines` lines of `wrap` pixels, with an ellipsis
     // where it was cut.
     inline std::string fitted(ImFont *font, float size, const std::string &text, float wrap, int lines)
@@ -57,7 +74,13 @@ namespace ps2x::achievements::ui
             {
                 std::string last(at, stop);
                 while (!last.empty() && font->CalcTextSizeA(size, FLT_MAX, 0.0f, (last + "\xE2\x80\xA6").c_str()).x > wrap)
-                    last.pop_back();
+                {
+                    // A whole character at a time.
+                    while (!last.empty() && (static_cast<unsigned char>(last.back()) & 0xC0u) == 0x80u)
+                        last.pop_back();
+                    if (!last.empty())
+                        last.pop_back();
+                }
                 while (!last.empty() && last.back() == ' ')
                     last.pop_back();
                 return std::string(begin, at) + last + "\xE2\x80\xA6";
@@ -72,11 +95,12 @@ namespace ps2x::achievements::ui
     // Letter-spaced capitals from `at`; the x after them comes back.
     inline float spaced(ImDrawList *list, ImFont *font, float size, ImVec2 at, ImU32 colour, const char *text, float gap)
     {
-        for (const char *c = text; *c; ++c)
+        for (const char *c = text; *c;)
         {
-            const char one[2] = {*c, '\0'};
-            list->AddText(font, size, at, colour, one);
-            at.x += font->CalcTextSizeA(size, FLT_MAX, 0.0f, one).x + gap;
+            const char *end = characterEnd(c);
+            list->AddText(font, size, at, colour, c, end);
+            at.x += font->CalcTextSizeA(size, FLT_MAX, 0.0f, c, end).x + gap;
+            c = end;
         }
         return at.x;
     }
@@ -84,10 +108,11 @@ namespace ps2x::achievements::ui
     inline float spacedWidth(ImFont *font, float size, const char *text, float gap)
     {
         float width = 0.0f;
-        for (const char *c = text; *c; ++c)
+        for (const char *c = text; *c;)
         {
-            const char one[2] = {*c, '\0'};
-            width += font->CalcTextSizeA(size, FLT_MAX, 0.0f, one).x + gap;
+            const char *end = characterEnd(c);
+            width += font->CalcTextSizeA(size, FLT_MAX, 0.0f, c, end).x + gap;
+            c = end;
         }
         return width;
     }
@@ -101,7 +126,9 @@ namespace ps2x::achievements::ui
         const float width = px(392.0f), pad = px(14.0f), icon = px(64.0f);
         const float wrap = width - pad * 3.0f - icon;
         const float headSize = px(11.5f), titleSize = px(18.0f), wordsSize = px(14.0f);
-        const char *head = popup.casual ? "ACHIEVEMENT UNLOCKED, CASUAL" : "ACHIEVEMENT UNLOCKED";
+        // TRANSLATORS: The line at the top of the note that slides in when an achievement is unlocked, in
+        // capitals. It shares its line with the points: keep it short.
+        const char *head = popup.casual ? tr("ACHIEVEMENT UNLOCKED, CASUAL") : tr("ACHIEVEMENT UNLOCKED");
         const std::string title = fitted(font, titleSize, popup.title, wrap, 2);
         const std::string words = fitted(font, wordsSize, popup.description, wrap, 2);
         const ImVec2 titleBox = font->CalcTextSizeA(titleSize, FLT_MAX, wrap, title.c_str());
@@ -136,13 +163,21 @@ namespace ps2x::achievements::ui
         // What it is with the points at the line's end, the title, what it was for.
         const float left = icon1.x + pad, right = x0 + width - pad;
         float y = y0 + (height - textHeight) * 0.5f;
-        spaced(list, font, headSize, ImVec2(left, y + px(1.5f)), faded(mark, a), head, px(1.1f));
+        float pointsWidth = 0.0f;
         if (popup.points > 0)
         {
-            const std::string points = std::to_string(popup.points) + (popup.points == 1 ? " POINT" : " POINTS");
-            const float pointsWidth = spacedWidth(font, headSize, points.c_str(), px(1.1f));
+            // TRANSLATORS: An achievement's points, in capitals, at the end of that line.
+            const std::string points = trnf(static_cast<uint64_t>(popup.points), "{1} POINT", "{1} POINTS", popup.points);
+            pointsWidth = spacedWidth(font, headSize, points.c_str(), px(1.1f));
             spaced(list, font, headSize, ImVec2(right - pointsWidth, y + px(1.5f)), faded(dim, a), points.c_str(), px(1.1f));
         }
+        // The line keeps clear of the points: drawn smaller, down to 0.72,
+        // where it would run into them, as another language's may.
+        const float headRoom = right - left - (pointsWidth > 0.0f ? pointsWidth + px(10.0f) : 0.0f);
+        const float headWidth = spacedWidth(font, headSize, head, px(1.1f));
+        const float headFit = headWidth > headRoom && headWidth > 0.0f ? std::max(0.72f, headRoom / headWidth) : 1.0f;
+        spaced(list, font, headSize * headFit, ImVec2(left, y + px(1.5f) + headSize * (1.0f - headFit) * 0.5f), faded(mark, a),
+               head, px(1.1f) * headFit);
         y += px(15.0f) + px(4.0f);
         list->AddText(font, titleSize, ImVec2(left, y), faded(text, a), title.c_str(), nullptr, wrap);
         y += titleBox.y + px(3.0f);

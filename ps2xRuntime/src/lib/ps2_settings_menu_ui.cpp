@@ -333,7 +333,11 @@ void ps2xDrawAchievementPopup()
     const ImVec2 screen = ImGui::GetIO().DisplaySize;
     if (screen.x < 64.0f || screen.y < 64.0f)
         return;
-    ps2x::achievements::ui::drawPopup(ImGui::GetForegroundDrawList(), g_font ? g_font : ImGui::GetFont(), screen,
+    // Its own words are in the player's language, and it may be the first
+    // thing drawn in it: the face is looked at here as it is for the menu.
+    ImFont *font = g_font ? g_font : ImGui::GetFont();
+    headingFor(font);
+    ps2x::achievements::ui::drawPopup(ImGui::GetForegroundDrawList(), font, screen,
                                       std::clamp(screen.y / 720.0f, 0.6f, 4.0f), popup);
 }
 

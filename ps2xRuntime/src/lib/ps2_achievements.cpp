@@ -1,4 +1,5 @@
 #include "runtime/ps2_achievements.h"
+#include "runtime/ps2_lang.h" // TR_NOOP
 #include "runtime/ps2_settings.h"
 #include "runtime/ps2_settings_menu.h"
 
@@ -913,13 +914,15 @@ void ps2x::achievements::setReporter(const Reporter &reporter)
 void ps2x::achievements::addSettingRow()
 {
     ps2x::SettingRow row;
-    row.page = "System";
+    // In English, as every line of the menu is added: marked for the
+    // translators' list, and looked up where it is shown (runtime/ps2_lang.h).
+    row.page = TR_NOOP("System");
     row.key = "achievements.popups";
     row.environment = "PS2X_ACHIEVEMENT_POPUPS";
-    row.label = "Achievement Pop-ups";
-    row.description = "A note in the top right corner when an achievement is unlocked. Off, achievements are "
-                      "unlocked all the same, and the launcher lists them.";
-    row.choices = {{"on", "On"}, {"off", "Off"}};
+    row.label = TR_NOOP("Achievement Pop-ups");
+    row.description = TR_NOOP("A note in the top right corner when an achievement is unlocked. Off, achievements are "
+                              "unlocked all the same, and the launcher lists them.");
+    row.choices = {{"on", TR_NOOP("On")}, {"off", TR_NOOP("Off")}};
     row.apply = [](const std::string &value) { ps2x::achievements::setPopups(value != "off"); };
     ps2x::addSettingRow(std::move(row));
 }

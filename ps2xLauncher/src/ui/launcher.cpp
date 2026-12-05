@@ -480,7 +480,7 @@ namespace ps2x::launcher
                         ImGui::SetKeyboardFocusHere();
                         refocus = Panel::None;
                     }
-                    if (menuItem("##achievements", "Achievements", achievements.summary().c_str(), y,
+                    if (menuItem("##achievements", tr("Achievements"), achievements.summary().c_str(), y,
                                  panel == Panel::Achievements, true))
                     {
                         if (panel != Panel::Achievements)
@@ -1186,8 +1186,9 @@ namespace ps2x::launcher
                 {
                     // Drawn by its own source (ui/achievements_panel.cpp); closed as the others are.
                     ImVec2 body, size;
-                    const bool close = panelFrame("Achievements", "What there is to do in the game, and what you have done.",
-                                                  panelIn(), true, &body, &size);
+                    const bool close =
+                        panelFrame(tr("Achievements"), tr("What there is to do in the game, and what you have done."),
+                                   panelIn(), true, &body, &size);
                     achievements.draw(*this, body, size, focusPanel);
                     focusPanel = false;
                     if ((close || (backPressed() && cooldown == 0)) && !working())

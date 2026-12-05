@@ -278,6 +278,14 @@ nothing of this runs or is written.
   `PS2X_ENABLE_DEBUG_UI`. The drawing is `src/lib/ps2_achievements_popup_ui.h`,
   which `ps2_settings_menu_ui.cpp` includes: a game's CMake lists no new
   source for it.
+* **Languages.** What the runtime and the launcher say of achievements is in
+  the player's language (`runtime/ps2_lang.h`): the pop-up's top line and its
+  points, the settings' line, the launcher's panel. An entry's title and
+  description, and a group's heading, are the list's own and are shown as the
+  game wrote them: the list has one language. They could go the same way (a
+  lookup where the pop-up and the panel show them, and `tools/lang.py` reading
+  the titles and descriptions out of a list into a game's `.pot`); that is not
+  built.
 
 | Line | `settings.ini` | Environment | Values |
 | --- | --- | --- | --- |
