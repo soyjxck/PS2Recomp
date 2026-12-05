@@ -211,12 +211,15 @@ launcher's `run` both call it, so a port has nothing to do.
 ```
 
 * `module+offset` is what to go by. A release ships no symbols, so the offset
-  is resolved against the symbols or the map of the same build, which the
-  time stamp and size identify: link the release with `/DEBUG` (the `.pdb`
-  stays with the developer) or `/MAP`, and look the offset up there, or load
-  the program in a debugger and ask for `game.exe+0x1a2b3c`. Frame 0 is the
-  instruction that faulted; every other frame is a return address, the
-  instruction after a call.
+  is resolved against the map or the symbols of the same build, which stay
+  with the developer. Link the release with `/MAP` and keep `game.map`:
+  `tools/resolve_crash.py game.map game.log` prints the report again with
+  the function each of the program's frames is in (a recompiled function's
+  name has its guest address). The report's time stamp is the map's
+  "Timestamp is", which says whether the map is that build's. With `/DEBUG`
+  at the link there is a `.pdb` instead, for a debugger: load the program
+  and ask for `game.exe+0x1a2b3c`. Frame 0 is the instruction that faulted;
+  every other frame is a return address, the instruction after a call.
 * The names are a help where there is one: right when the build's `.pdb` is
   beside the program, and otherwise the nearest function a library exports,
   which for a function that is not exported is the wrong one.
