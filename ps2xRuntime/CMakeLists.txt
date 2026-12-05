@@ -461,6 +461,8 @@ add_library(ps2_runtime STATIC
     src/lib/ps2_lang.cpp
     src/lib/ps2_memory.cpp
     src/lib/ps2_pad.cpp
+    src/lib/ps2_achievements.cpp
+    src/lib/ps2_achievements_rcheevos.c
     src/lib/ps2_settings_menu.cpp
     src/lib/ps2_settings_store.cpp
     src/lib/ps2_rom_device.cpp
@@ -476,6 +478,16 @@ add_library(ps2_runtime STATIC
     src/lib/vu/ps2_vu1_program.cpp
     src/lib/games_database.cpp
 )
+
+# Achievements (runtime/ps2_achievements.h): the rules are checked by rcheevos,
+# the runtime part of it, kept in third_party/rcheevos (MIT; its LICENSE is
+# there and goes into a game's package). It is C, compiled as the one source
+# ps2_achievements_rcheevos.c, which takes its files in by their place in the
+# tree; rcheevos' own headers are found in its include folder, given to that
+# file alone.
+enable_language(C)
+set_source_files_properties(src/lib/ps2_achievements_rcheevos.c PROPERTIES
+    INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/third_party/rcheevos/include")
 
 # What the start-up check tells a player whose processor has no AVX2 to do
 # (ps2_host_cpu.cpp), in place of the advice to rebuild, which is for someone

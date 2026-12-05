@@ -231,6 +231,67 @@ given:
 A summary is printed when the game ends: calls, calls a body declined (the
 original ran), calls checked, mismatches, and the time a call took.
 
+## Achievements
+
+`runtime/ps2_achievements.h`: a game that has a list of achievements hands it
+over when it starts, and the runtime checks the list's rules against the
+game's memory once a vertical blank, keeps what is unlocked in a file of the
+player's, and shows a pop-up. A game that has no list calls nothing, and
+nothing of this runs or is written.
+
+* **The list** is a JSON text the game ships: `"achievements"`, each with an
+  `id`, a `title`, a `description`, `points`, a `group` to be listed under and
+  a `trigger`. The trigger is a rule in RetroAchievements' syntax, checked by
+  rcheevos, whose runtime part is in `third_party/rcheevos` (MIT). An address
+  in a rule is the PlayStation 2's as that syntax numbers it: main memory at
+  its own guest address, the scratchpad from `0x02000000`. An entry with
+  `"enabled": false` stays in the list and is neither checked nor shown, with
+  its `"reason"`: that is where a rule waits that nobody has seen fire in the
+  game yet.
+* **What a game does.** `ps2x::achievements::start(list)` as it starts,
+  `frame(rdram, tick)` from its vertical blank (every one of them, menus and
+  movies too: a rule compares a word with what it was at the check before),
+  `saveLoading()` and `saveLoaded()` around the function that puts a save
+  into memory, `casual("cheats")` when a cheat is turned on, and
+  `addSettingRow()` among its own lines of the settings menu.
+* **The unlock file** is `achievements.json` beside the settings file
+  (`unlockFile()`), JSON as well, a line an unlock: the id, the title, the
+  points, when, and `"casual"` with the reason where it is one. It is written
+  anew at each unlock, into a second file that is then put in its place, and
+  read when the game starts; an entry that is in it is not checked again. A
+  file that cannot be read as one is kept as `achievements.json.unreadable`
+  and a new one begun. A run whose settings file is the null device (a test
+  run) writes none.
+* **A loaded save unlocks nothing.** A rule is a change seen in one vertical
+  blank, with a guard on the game's own clock; the game says when a save goes
+  into memory, and the rules are not checked meanwhile and start over
+  afterwards, which with rcheevos means that each must be seen false once
+  before it can fire; and more than three rules firing in one vertical blank
+  are taken for a load nobody announced, and unlock nothing.
+* **Casual.** An unlock made while a cheat or a test's switch was on is kept
+  as a casual one and listed as such. It stays checked, and becomes a plain
+  one the first time its rule fires in a run without.
+
+| Line | `settings.ini` | Environment | Values |
+| --- | --- | --- | --- |
+| Achievement Pop-ups | `[achievements] popups` | `PS2X_ACHIEVEMENT_POPUPS` | `on` (the default) or `off`: unlocks are kept all the same. On the System page of a game that has a list. |
+
+| | |
+| --- | --- |
+| `PS2X_ACHIEVEMENT_PREVIEW=<id>[@<seconds>][,...]` | Shows the pop-up of an entry at that emulated time (at once without one), and unlocks nothing. |
+| `PS2X_ACHIEVEMENTS_ALL=1` | Every entry of the list is on, those with `"enabled": false` too: for a run that tries one. |
+| `PS2X_ACHIEVEMENT_LIST=<file>` | That file is read in the place of the game's list. |
+| `PS2X_ACHIEVEMENTS_FILE=<file>` | The unlock file. |
+
+Every unlock is a line of the log, `[achievements] t=<emulated seconds> unlocked
+<id> "<title>" (<points> points)`, and so are the start (how many rules are
+checked, how many entries were unlocked before), a save's load and a rule
+that does not parse.
+
+**In CMake.** rcheevos is C: `src/lib/ps2_achievements_rcheevos.c` takes its
+sources in by their place in the tree and is the one file that needs
+rcheevos' include folder, which it is given by itself.
+
 ## Instruction Patching
 You can patch specific instructions in the recompiled code to fix game issues or implement custom behavior.
 
