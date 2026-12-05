@@ -8,7 +8,7 @@
 //   <NAME>=check   the bodies are checked against the originals
 //   <NAME>=time    the originals run, timed like the bodies
 //
-// and <NAME>_SKIP, _CHECK_EVERY, _DEEP, _YIELD, _RECORD (with _RECORD_ADDR,
+// and <NAME>_SKIP, _CHECK_EVERY, _DEEP, _YIELD, _SHOWN, _RECORD (with _RECORD_ADDR,
 // _RECORD_CALLS, _RECORD_EVERY, _RECORD_FROM, _RECORD_BURSTS) and _REPORT,
 // each explained where it is read. The game's documents say what the lines
 // printed mean.
@@ -46,7 +46,9 @@ namespace
     constexpr size_t kMostFunctions = 256u;
     constexpr uint32_t kPageBytes = 4096u;
     constexpr uint32_t kPages = PS2_RAM_SIZE / kPageBytes;
-    constexpr uint32_t kMismatchesShown = 4u;
+    // <NAME>_SHOWN=<n>: how many mismatches of a function are printed with
+    // what differed (and recorded, where calls are); the rest are counted.
+    uint32_t g_mismatchesShown = 4u;
 
     // Bodies add themselves before main() runs, in no order that is known:
     // the list is made at its first use.
@@ -662,7 +664,7 @@ namespace
     void reportMismatch(Slot &slot, const char *when, const std::string &report)
     {
         ++slot.mismatches;
-        if (slot.mismatches <= kMismatchesShown)
+        if (slot.mismatches <= g_mismatchesShown)
             std::fprintf(stderr, "[native] %08x %s: MISMATCH%s%s, call %llu at emu=%.2fs%s\n", slot.function.address,
                          slot.function.name, *when ? " " : "", when, static_cast<unsigned long long>(slot.calls),
                          emulatedSeconds(), report.c_str());
@@ -674,7 +676,7 @@ namespace
     void recordMismatch(Slot &slot, uint8_t *rdram, Machine &machine, const Ranges &ranges, const State &before,
                         const State &after, uint32_t cycles, bool leftInTheMiddle)
     {
-        if (g_recordFolder.empty() || slot.mismatches > kMismatchesShown)
+        if (g_recordFolder.empty() || slot.mismatches > g_mismatchesShown)
             return;
         std::vector<uint8_t> now;
         keepRanges(ranges, machine, now);
@@ -1073,6 +1075,7 @@ void ps2x::native::install(PS2Runtime &runtime, const char *environment, const c
     g_checkEvery = std::max(1u, numberOf("_CHECK_EVERY", 1u));
     g_deepEvery = numberOf("_DEEP", 0u);
     g_leaveEvery = numberOf("_YIELD", 0u);
+    g_mismatchesShown = numberOf("_SHOWN", g_mismatchesShown);
     g_reportTicks = ticksOf("_REPORT", 0.0);
     g_nextReportTick = g_reportTicks;
     g_exitTick = ticksOf("PS2X_EXIT_AT", 0.0);

@@ -224,6 +224,7 @@ given:
 | `<NAME>=time` | the originals run, timed as the bodies are |
 | `<NAME>_SKIP=addr,addr` | these bodies stay out |
 | `<NAME>_CHECK_EVERY=n`, `<NAME>_DEEP=n`, `<NAME>_YIELD=n` | check every nth call; compare the whole of memory every nth; make a body leave at a checkpoint every nth, as it must when the scheduler asks |
+| `<NAME>_SHOWN=n` | how many mismatches of a function are printed with what differed (4); the rest are only counted |
 | `<NAME>_RECORD=<folder>` (with `_RECORD_ADDR`, `_RECORD_CALLS`, `_RECORD_EVERY`, `_RECORD_FROM`, `_RECORD_BURSTS`) | saves calls and what the original made of them, for tests of a body that run without the game |
 | `<NAME>_REPORT=<seconds>` | how often the counts and times are printed |
 
