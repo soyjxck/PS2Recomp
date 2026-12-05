@@ -285,7 +285,7 @@ nothing of this runs or is written.
 
 | | |
 | --- | --- |
-| `PS2X_ACHIEVEMENT_PREVIEW=<id>[@<seconds>][,...]` | Shows the pop-up of an entry at that emulated time (at once without one), and unlocks nothing. |
+| `PS2X_ACHIEVEMENT_PREVIEW=<id>[c][@<seconds>][,...]` | Shows the pop-up of an entry at that emulated time (at once without one), and unlocks nothing. A `c` after the id shows it as a casual one. |
 | `PS2X_ACHIEVEMENTS_ALL=1` | Every entry of the list is on, those with `"enabled": false` too: for a run that tries one. |
 | `PS2X_ACHIEVEMENT_LIST=<file>` | That file is read in the place of the game's list. |
 | `PS2X_ACHIEVEMENTS_FILE=<file>` | The unlock file. |

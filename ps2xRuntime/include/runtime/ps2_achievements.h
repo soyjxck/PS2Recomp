@@ -56,8 +56,9 @@
 // turns them off; the line for it is in the menu of a game that asks for it
 // (addSettingRow()). Unlocks are kept all the same.
 //
-// Tests: PS2X_ACHIEVEMENT_PREVIEW=<id>[@<seconds>][,...] shows the pop-up of
-// an entry at that emulated time (at once without one) and unlocks nothing;
+// Tests: PS2X_ACHIEVEMENT_PREVIEW=<id>[c][@<seconds>][,...] shows the pop-up of
+// an entry at that emulated time (at once without one; with a c after the id,
+// as a casual one) and unlocks nothing;
 // PS2X_ACHIEVEMENTS_FILE=<file> is the unlock file; PS2X_ACHIEVEMENT_LIST=<file>
 // is read in the place of the game's list. Every unlock is a line of the log,
 // "[achievements] ...".

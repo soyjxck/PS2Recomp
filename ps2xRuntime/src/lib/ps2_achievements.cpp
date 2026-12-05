@@ -436,6 +436,7 @@ namespace
     {
         uint32_t id = 0;
         uint64_t tick = 0;
+        bool casual = false; // shown as one unlocked with a cheat on
         bool shown = false;
     };
 
@@ -602,7 +603,7 @@ namespace
         return rules;
     }
 
-    // PS2X_ACHIEVEMENT_PREVIEW=<id>[@<seconds>][,...]
+    // PS2X_ACHIEVEMENT_PREVIEW=<id>[c][@<seconds>][,...]
     std::vector<Preview> previewsAsked()
     {
         std::vector<Preview> previews;
@@ -614,6 +615,11 @@ namespace
             preview.id = static_cast<uint32_t>(std::strtoul(at, &end, 10));
             if (end == at)
                 break;
+            if (*end == 'c')
+            {
+                preview.casual = true;
+                ++end;
+            }
             if (*end == '@')
                 preview.tick = static_cast<uint64_t>(std::strtod(end + 1, &end) * kVBlanksPerSecond);
             previews.push_back(preview);
@@ -800,7 +806,7 @@ void ps2x::achievements::frame(const uint8_t *rdram, uint64_t tick, const uint8_
         {
             std::fprintf(stderr, "[achievements] t=%.2fs (preview) %u \"%s\" (%d points)\n", seconds(all), entry->id,
                          entry->title.c_str(), entry->points);
-            queuePopup(all, *entry, false);
+            queuePopup(all, *entry, preview.casual);
         }
     }
     // What another launcher is told, on this thread whoever said it.
