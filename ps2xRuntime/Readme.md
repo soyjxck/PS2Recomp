@@ -136,6 +136,7 @@ also be given as its environment variable, which wins over the file.
 | Volume | `[audio] volume` | `PS2X_VOLUME` | `0` to `100`. |
 | Mouse Camera | `[input] mouse_look` | | `on` (the default) or `off`. |
 | Mouse Sensitivity | `[input] mouse_sensitivity` | | `1.0` is the default. |
+| Stick Dead Zone | `[input] deadzone` | `PS2X_DEADZONE` | Percent of a controller stick's travel that reads as the centre, `0` to `90`; the menu offers `0` (off, the default) to `30` in fives. Both sticks. |
 | When Unfocused | `[system] unfocused` | `PS2X_UNFOCUSED` | What the game does while its window is in the background (another in front, or minimised): `run` (the default) plays on, `mute` plays on without sound, `pause` waits, silent, until the window is in front again. |
 
 V-Sync off is what each graphics API did before there was a setting: OpenGL
@@ -145,6 +146,13 @@ first out only on a card with neither). On is an interval of 1 for the first
 two and first in, first out for Vulkan. The window's loop times a frame to a
 sixtieth of a second either way, so on a faster screen `on` still shows sixty
 frames a second, each on a refresh.
+
+The pad code had no dead zone before the setting, and raylib 5.5 has none of
+its own, so `0` is the default: a stick is read as it is. With one, a stick
+inside it reads as the centre, and from its edge outwards the reading goes the
+whole way from the centre to full, in the direction the stick is pushed
+(`ps2xInputDeadZone` in `runtime/ps2_input.h`). Keys bound to a stick and the
+mouse as the right stick are not touched.
 
 When Unfocused is on a System page that comes after a game's own pages, where
 a launcher's own lines join it. `mute` and `pause` silence the game through

@@ -279,6 +279,19 @@ namespace
             { ps2xInputSetMouseSensitivity(static_cast<float>(std::atof(value.c_str()))); };
             rows.push_back(std::move(row));
         }
+        {
+            ps2x::SettingRow row;
+            row.page = "Controls";
+            row.key = "input.deadzone";
+            row.environment = "PS2X_DEADZONE";
+            row.label = "Stick Dead Zone";
+            row.description = "How far a controller's sticks are pushed before they count, for a stick that drifts: "
+                              "that much from the centre reads as the centre. Off reads them as they are.";
+            row.choices = {{"0", "Off"},   {"5", "5%"},   {"10", "10%"}, {"15", "15%"},
+                           {"20", "20%"}, {"25", "25%"}, {"30", "30%"}};
+            row.apply = [](const std::string &value) { ps2xInputSetDeadZone(static_cast<float>(std::atof(value.c_str()))); };
+            rows.push_back(std::move(row));
+        }
         // The System page's: behind the lines a game has added, so that the
         // page is the menu's last, where a launcher that adds lines of its
         // own to it has it.

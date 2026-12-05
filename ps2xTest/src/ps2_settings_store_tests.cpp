@@ -1,11 +1,13 @@
 #include "MiniTest.h"
 #include "runtime/ps2_display_mode.h"
+#include "runtime/ps2_input.h"
 #include "runtime/ps2_input_bindings.h"
 #include "runtime/ps2_settings.h"
 #include "runtime/ps2_settings_menu.h"
 #include "runtime/ps2_settings_store.h"
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 #include <utility>
 #include <vector>
@@ -14,7 +16,8 @@
 // and a value set while the game runs standing in the file's place. And what
 // a launcher takes from the runtime to show the same settings before the game
 // starts: a file's text read, the menu's lines and what Restore Defaults
-// gives them, the key bindings and their words.
+// gives them, the key bindings and their words. And what a dead zone makes
+// of a stick.
 
 namespace
 {
@@ -213,6 +216,8 @@ void register_ps2_settings_store_tests()
             };
             if (const ps2x::SettingRow *vsync = has("display.vsync", "Graphics", "PS2X_VSYNC", "off"))
                 t.Equals(ps2x::settingChoice(*vsync, "1"), 1, "1 is on");
+            if (const ps2x::SettingRow *deadZone = has("input.deadzone", "Controls", "PS2X_DEADZONE", "0"))
+                t.Equals(ps2x::settingChoice(*deadZone, "10.0"), 2, "a percentage written another way");
 
             // The System page is the last one: its lines are behind the game's.
             if (const ps2x::SettingRow *unfocused = has("system.unfocused", "System", "PS2X_UNFOCUSED", "run"))
@@ -221,6 +226,28 @@ void register_ps2_settings_store_tests()
                 t.Equals(ps2x::settingChoice(*unfocused, "mute"), 1, "mute is a choice");
                 t.Equals(ps2x::settingChoice(*unfocused, " Pause "), 2, "and pause");
             }
+        });
+
+        tc.Run("a dead zone reads a stick's middle as the centre and its edge as its edge", [](TestCase &t)
+               {
+            const auto about = [](float a, float b) { return std::fabs(a - b) < 0.0005f; };
+            float x = 0.05f, y = -0.03f;
+            ps2xInputDeadZone(x, y, 0.0f);
+            t.IsTrue(x == 0.05f && y == -0.03f, "none: the stick as it is");
+            ps2xInputDeadZone(x, y, 10.0f);
+            t.IsTrue(x == 0.0f && y == 0.0f, "inside it, the centre");
+            x = 0.55f, y = 0.0f;
+            ps2xInputDeadZone(x, y, 10.0f);
+            t.IsTrue(about(x, 0.5f) && y == 0.0f, "half-way from its edge to the stick's is half");
+            x = 0.0f, y = -1.0f;
+            ps2xInputDeadZone(x, y, 10.0f);
+            t.IsTrue(x == 0.0f && about(y, -1.0f), "all the way is still all the way");
+            x = 0.3f, y = 0.4f;
+            ps2xInputDeadZone(x, y, 20.0f);
+            t.IsTrue(about(x, 0.225f) && about(y, 0.3f), "the direction the stick is pushed in is kept");
+            x = 1.0f, y = 1.0f;
+            ps2xInputDeadZone(x, y, 25.0f);
+            t.IsTrue(about(x, 1.0f) && about(y, 1.0f), "the corner of a square gate stays the corner");
         });
 
         tc.Run("every key binding's own keys have a word and a name", [](TestCase &t)

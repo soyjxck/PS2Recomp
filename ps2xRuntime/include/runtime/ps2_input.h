@@ -41,6 +41,20 @@ void ps2xInputBlock(bool block);
 void ps2xInputSetMouseLook(bool on);
 void ps2xInputSetMouseSensitivity(float sensitivity);
 
+// [input] deadzone (PS2X_DEADZONE): how far from its centre a controller's
+// stick still reads as the centre, in percent of its travel, for both of a
+// controller's sticks; 0 to 90. 0, the default, reads a stick as it is, as
+// it was read before there was a setting. This changes it while the game
+// runs.
+void ps2xInputSetDeadZone(float percent);
+
+// What a dead zone makes of a stick's position, each axis -1 to 1: the
+// centre inside it, and from its edge outwards the whole way from the centre
+// to the stick's own edge, in the direction the stick is pushed, so that
+// nothing jumps where the dead zone ends and a stick pushed all the way
+// still reads all the way.
+void ps2xInputDeadZone(float &x, float &y, float percent);
+
 // For a game that turns its camera by the mouse itself. A stick is a speed
 // and the mouse a distance, so the mouse as the right stick is the best a
 // pad can carry and no more: it lags, and it tops out at whatever the game

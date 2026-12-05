@@ -34,6 +34,8 @@
 //   stick_up = w              ; the left stick, pushed all the way
 //   mouse_look = on           ; the mouse is the right stick
 //   mouse_sensitivity = 1.0
+//   deadzone = 0              ; a controller's sticks: percent of their travel
+//                             ; that reads as the centre (PS2X_DEADZONE)
 //
 // Buttons: cross circle square triangle l1 r1 l2 r2 l3 r3 start select
 // up down left right; the left stick stick_up stick_down stick_left
@@ -77,6 +79,8 @@ namespace
     // The mouse's two settings as changed while the game runs; below 0, as the file has them.
     std::atomic<int> g_mouseLook{-1};
     std::atomic<float> g_sensitivity{-1.0f};
+    // And the sticks' dead zone, in percent, the same way.
+    std::atomic<float> g_deadZone{-1.0f};
     // A game that takes the mouse's movement itself (ps2xInputMouseLookDirect):
     // what has moved and not been taken yet, while the mouse is the camera's.
     std::atomic<bool> g_lookDirect{false};
@@ -324,6 +328,7 @@ namespace
         Keys look[4];
         bool mouseLook = true;
         float sensitivity = 1.0f;
+        float deadZone = 0.0f; // percent; none unless one is set
 
         Bindings()
         {
@@ -352,6 +357,8 @@ namespace
             mouseLook = ps2x::settingOn(nullptr, "input.mouse_look", true);
             if (const char *value = ps2x::setting(nullptr, "input.mouse_sensitivity"))
                 sensitivity = std::clamp(static_cast<float>(std::atof(value)), 0.05f, 20.0f);
+            if (const char *value = ps2x::setting("PS2X_DEADZONE", "input.deadzone"))
+                deadZone = std::clamp(static_cast<float>(std::atof(value)), 0.0f, 90.0f);
         }
 
         bool anyKey() const
@@ -552,6 +559,14 @@ uint16_t readDevices(uint8_t *data)
         float ly = GetGamepadAxisMovement(device, GAMEPAD_AXIS_LEFT_Y);
         float rx = GetGamepadAxisMovement(device, GAMEPAD_AXIS_RIGHT_X);
         float ry = GetGamepadAxisMovement(device, GAMEPAD_AXIS_RIGHT_Y);
+        // [input] deadzone, for both sticks. With none (the default) they
+        // are not touched at all.
+        const float asked = g_deadZone.load(std::memory_order_relaxed);
+        if (const float deadZone = asked >= 0.0f ? asked : bindings().deadZone; deadZone > 0.0f)
+        {
+            ps2xInputDeadZone(lx, ly, deadZone);
+            ps2xInputDeadZone(rx, ry, deadZone);
+        }
         data[6] = static_cast<uint8_t>(128 + lx * 127);
         data[7] = static_cast<uint8_t>(128 + ly * 127);
         data[4] = static_cast<uint8_t>(128 + rx * 127);
@@ -673,6 +688,30 @@ void ps2xInputSetMouseLook(bool on)
 void ps2xInputSetMouseSensitivity(float sensitivity)
 {
     g_sensitivity.store(std::clamp(sensitivity, 0.05f, 20.0f), std::memory_order_relaxed);
+}
+
+void ps2xInputSetDeadZone(float percent)
+{
+    g_deadZone.store(std::clamp(percent, 0.0f, 90.0f), std::memory_order_relaxed);
+}
+
+void ps2xInputDeadZone(float &x, float &y, float percent)
+{
+    const float edge = std::clamp(percent, 0.0f, 90.0f) / 100.0f;
+    if (edge <= 0.0f)
+        return;
+    const float pushed = std::sqrt(x * x + y * y);
+    if (pushed <= edge)
+    {
+        x = y = 0.0f;
+        return;
+    }
+    // From the dead zone's edge to the stick's own, the whole way from 0
+    // to 1. A stick whose corners read past 1 (a square gate) keeps them:
+    // each axis is held to its range by itself.
+    const float scale = (pushed - edge) / ((1.0f - edge) * pushed);
+    x = std::clamp(x * scale, -1.0f, 1.0f);
+    y = std::clamp(y * scale, -1.0f, 1.0f);
 }
 
 void ps2xInputSetUiOpen(bool open)
