@@ -1523,6 +1523,11 @@ bool PS2Runtime::initialize(const char *title)
         // plays on with whatever the pad last held.
         SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_WINDOW_ALWAYS_RUN);
         InitWindow(hostDisplay().windowWidth, hostDisplay().windowHeight, title);
+        // raylib closes a window on Escape unless told otherwise, and Escape
+        // is a key a player binds (to circle, as settings come): a press of
+        // "back" must not end the game. The window's own close button and
+        // the settings menu's Quit to Desktop end it.
+        SetExitKey(KEY_NULL);
         ps2x::setDisplayMode(hostDisplay().mode);
         // [display] vsync (PS2X_VSYNC): a frame waits for the screen's
         // refresh. Nothing is asked of the window unless it is set, and
