@@ -199,6 +199,37 @@ Quit and does not show the line.
 The menu is drawn with the debug windows' library: a build without
 `PS2X_ENABLE_DEBUG_UI` has the settings file and the environment only.
 
+## Native bodies
+
+A game's hottest generated functions can be given hand-written bodies that do
+the same to the bit and take their place when the game starts.
+`runtime/ps2_native.h` is what a body sees and what it owes (the same memory,
+the same context, the same emulated time, and a decision made before
+anything is written); `src/lib/ps2_native.cpp` is the harness. The bodies are
+a game's own code written again: they are not part of this library, and a
+game's build takes them in from wherever the game keeps them.
+
+A game starts the harness once, from its overrides, with the name its
+switches begin with and what the bodies do when nobody says:
+`ps2x::native::install(runtime, "MYGAME_NATIVE", "on")`, and calls
+`ps2x::native::frame(tick)` once a vertical blank. A body adds itself with a
+`ps2x::native::Registration` at namespace scope. Then, with `<NAME>` the name
+given:
+
+| Switch | What it does |
+|---|---|
+| `<NAME>=off` | nothing is put in: the game runs as it was generated |
+| `<NAME>=on` | the bodies run |
+| `<NAME>=check` | each call runs the body where it cannot be seen, then the original, and the two are compared: the context, the memory a body declares, the scratchpad, VU0's memory, the VIF0 and I/O registers, the cycles; mismatches are printed with what differed |
+| `<NAME>=time` | the originals run, timed as the bodies are |
+| `<NAME>_SKIP=addr,addr` | these bodies stay out |
+| `<NAME>_CHECK_EVERY=n`, `<NAME>_DEEP=n`, `<NAME>_YIELD=n` | check every nth call; compare the whole of memory every nth; make a body leave at a checkpoint every nth, as it must when the scheduler asks |
+| `<NAME>_RECORD=<folder>` (with `_RECORD_ADDR`, `_RECORD_CALLS`, `_RECORD_EVERY`, `_RECORD_FROM`, `_RECORD_BURSTS`) | saves calls and what the original made of them, for tests of a body that run without the game |
+| `<NAME>_REPORT=<seconds>` | how often the counts and times are printed |
+
+A summary is printed when the game ends: calls, calls a body declined (the
+original ran), calls checked, mismatches, and the time a call took.
+
 ## Instruction Patching
 You can patch specific instructions in the recompiled code to fix game issues or implement custom behavior.
 
