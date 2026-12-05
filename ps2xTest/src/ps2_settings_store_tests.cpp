@@ -176,6 +176,12 @@ void register_ps2_settings_store_tests()
             row.label = "A Game's Line";
             row.choices = {{"on", "On"}, {"off", "Off"}};
             ps2x::addSettingRow(row);
+            ps2x::SettingRow own;
+            own.page = "Game";
+            own.key = "game.rows_test";
+            own.label = "A Line on a Page of the Game's";
+            own.choices = {{"on", "On"}, {"off", "Off"}};
+            ps2x::addSettingRow(own);
             const std::vector<ps2x::SettingRow> rows = ps2x::settingRows();
             const auto at = [&rows](const char *key)
             {
@@ -186,6 +192,21 @@ void register_ps2_settings_store_tests()
             t.IsTrue(at("display.rows_test") < static_cast<std::ptrdiff_t>(rows.size()), "the game's line is among them");
             t.Equals(at("display.rows_test"), at("display.aspect") + 1, "under the line it asked to be under");
             t.IsTrue(at("audio.volume") < static_cast<std::ptrdiff_t>(rows.size()), "the sound's line is there");
+
+            // The System page is the last one: its lines are behind the game's.
+            const std::ptrdiff_t away = at("system.unfocused");
+            t.IsTrue(away < static_cast<std::ptrdiff_t>(rows.size()), "the line for a window in the background is there");
+            if (away < static_cast<std::ptrdiff_t>(rows.size()))
+            {
+                const ps2x::SettingRow &unfocused = rows[static_cast<size_t>(away)];
+                t.IsTrue(away > at("game.rows_test"), "behind the lines of the game's own pages");
+                t.Equals(unfocused.page, std::string("System"), "on the System page");
+                t.Equals(unfocused.environment, std::string("PS2X_UNFOCUSED"), "with its environment variable");
+                t.Equals(unfocused.choices[std::min(unfocused.otherwise, unfocused.choices.size() - 1u)].value,
+                         std::string("run"), "the game keeps running unless told otherwise");
+                t.Equals(ps2x::settingChoice(unfocused, "mute"), 1, "mute is a choice");
+                t.Equals(ps2x::settingChoice(unfocused, " Pause "), 2, "and pause");
+            }
         });
 
         tc.Run("every key binding's own keys have a word and a name", [](TestCase &t)

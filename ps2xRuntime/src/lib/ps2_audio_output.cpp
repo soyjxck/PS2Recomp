@@ -52,6 +52,10 @@ namespace
     // off leaves a file that still reads to its end.
     constexpr uint32_t kOpenDumpBytes = 0x7FFFF000u;
 
+    // The window thread's: see setVolume.
+    float g_volume = 1.0f;
+    bool g_muted = false;
+
     inline int16_t queued(uint64_t frame, unsigned channel)
     {
         return g_queue[(frame & (kQueueFrames - 1u)) * 2u + channel];
@@ -214,5 +218,21 @@ namespace ps2x::audio
                          g_ranDry.exchange(0u, std::memory_order_relaxed),
                          g_skipped.exchange(0u, std::memory_order_relaxed));
         }
+    }
+
+    void setVolume(float volume)
+    {
+        g_volume = std::clamp(volume, 0.0f, 1.0f);
+#if !defined(PLATFORM_VITA)
+        SetMasterVolume(g_muted ? 0.0f : g_volume);
+#endif
+    }
+
+    void setMuted(bool muted)
+    {
+        if (muted == g_muted)
+            return;
+        g_muted = muted;
+        setVolume(g_volume);
     }
 }

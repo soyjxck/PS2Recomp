@@ -128,6 +128,20 @@ namespace ps2x
     // frame, beside whether the window was closed, and ends the same way.
     // Any thread.
     bool settingsMenuQuits();
+
+    // [system] unfocused (PS2X_UNFOCUSED): what the game does while its
+    // window is not the one in front, another over it or minimised.
+    //   run    plays on, as it always has (the default);
+    //   mute   plays on without sound;
+    //   pause  stands still as it does under the open menu, without sound,
+    //          until the window is in front again; the pad is then at rest
+    //          until every button has been let go, so that the click or the
+    //          key that brought the window back is not the game's.
+    // The silence is ps2x::audio::setMuted (ps2_audio_output.h). Once for
+    // every pass of the host's loop, on the thread with the window, with
+    // whether the window has the focus. A run driven by PS2X_PAD_SCRIPT
+    // plays on whatever is set: a test's window is seldom in front.
+    void windowFocusFrame(bool focused);
 }
 
 // The drawing, with the debug windows' library (ps2_settings_menu_ui.cpp):

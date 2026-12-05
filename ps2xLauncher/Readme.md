@@ -30,11 +30,11 @@ cards in `game/mc0` and `game/mc1` are never touched.
 of the game's own.
 
 - *Settings* shows the lines of the game's settings menu (F2 in the game: the
-  runtime's lines and the game's, from the same tables), a page of the
-  launcher's own, and the keyboard's keys. A change is written to
-  `settings.ini` at once, on the key's own line, with every comment and every
-  other line left as it was. Restore Defaults goes back to the values of the
-  settings file the port ships.
+  runtime's lines and the game's, from the same tables), the launcher's own
+  lines at the end of the System page, and the keyboard's keys. A change is
+  written to `settings.ini` at once, on the key's own line, with every comment
+  and every other line left as it was. Restore Defaults goes back to the
+  values of the settings file the port ships.
 - *Game Files*, in the footer, opens the setup again.
 - *Update*, in the footer when the port's GitHub repository has a newer
   release (Windows): its notes, and Install Update, which replaces the

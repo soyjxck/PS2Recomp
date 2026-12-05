@@ -135,6 +135,15 @@ also be given as its environment variable, which wins over the file.
 | Volume | `[audio] volume` | `PS2X_VOLUME` | `0` to `100`. |
 | Mouse Camera | `[input] mouse_look` | | `on` (the default) or `off`. |
 | Mouse Sensitivity | `[input] mouse_sensitivity` | | `1.0` is the default. |
+| When Unfocused | `[system] unfocused` | `PS2X_UNFOCUSED` | What the game does while its window is in the background (another in front, or minimised): `run` (the default) plays on, `mute` plays on without sound, `pause` waits, silent, until the window is in front again. |
+
+When Unfocused is on a System page that comes after a game's own pages, where
+a launcher's own lines join it. `mute` and `pause` silence the game through
+the runtime's master volume (`ps2x::audio::setMuted`), a factor on the samples
+it plays: the system's volume and mixer are left alone. `pause` holds the game
+the way the open menu does, and when the window is in front again the pad is
+at rest until every button has been let go. A run driven by `PS2X_PAD_SCRIPT`
+plays on whatever is set.
 
 Each page of the menu ends with two lines that do something when cross is
 pressed on them. Restore Defaults puts the page back to what the game's

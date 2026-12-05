@@ -1538,7 +1538,7 @@ bool PS2Runtime::initialize(const char *title)
         ps2x::audio::startOutput();
         // [audio] volume (PS2X_VOLUME): 0 to 100, of everything that is played.
         if (const char *volume = ps2x::setting("PS2X_VOLUME", "audio.volume"))
-            SetMasterVolume(std::clamp(static_cast<float>(std::atof(volume)), 0.0f, 100.0f) / 100.0f);
+            ps2x::audio::setVolume(std::clamp(static_cast<float>(std::atof(volume)), 0.0f, 100.0f) / 100.0f);
 #endif
         SetTargetFPS(60);
         if (m_debugUiInitCallback)
@@ -3547,6 +3547,9 @@ void PS2Runtime::run()
 #endif
         ps2xInputFrame();
         ps2x::settingsMenuFrame();
+        // [system] unfocused: the game without sound, or held, while
+        // another window is the one in front.
+        ps2x::windowFocusFrame(IsWindowFocused());
         const bool raylibDraws = ps2x::video::api() == ps2x::video::Api::OpenGL;
         if (raylibDraws)
         {

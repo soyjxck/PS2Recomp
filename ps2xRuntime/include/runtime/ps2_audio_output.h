@@ -22,6 +22,16 @@ namespace ps2x::audio
     // IOP; never waits.
     //   PS2X_AUDIO_DUMP=<file.wav>   also writes every frame to that file
     void pushOutput(const int16_t *samples, size_t frames);
+
+    // How loud everything that is played is, 0 to 1 ([audio] volume), and
+    // whether it is silent for now whatever that says (a window in the
+    // background that is set to mute). Both are raylib's master volume, a
+    // factor on the samples on their way to the device: the system's
+    // volume, and the program's entry in the system's mixer, are never
+    // touched, and nothing stays behind when the program ends. On the
+    // thread with the window.
+    void setVolume(float volume);
+    void setMuted(bool muted);
 }
 
 #endif

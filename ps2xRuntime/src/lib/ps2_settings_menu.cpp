@@ -1,4 +1,5 @@
 #include "runtime/ps2_settings_menu.h"
+#include "runtime/ps2_audio_output.h"
 #include "runtime/ps2_display_mode.h"
 #include "runtime/ps2_input.h"
 #include "runtime/ps2_settings.h"
@@ -77,6 +78,18 @@ namespace
     std::atomic<bool> g_open{false};
     std::atomic<int> g_frames{0}; // frames the game may run while the menu is open
     std::atomic<bool> g_quit{false}; // Quit to Desktop, confirmed
+
+    // [system] unfocused: what the game does while its window is not the
+    // one in front (ps2x::windowFocusFrame).
+    constexpr int kAwayRuns = 0, kAwayMutes = 1, kAwayPauses = 2;
+    std::atomic<int> g_away{-1};          // -1 until the setting has been read
+    std::atomic<bool> g_awayHolds{false}; // the game stands still for it
+
+    int awayFrom(const char *value)
+    {
+        const std::string word = value ? lowered(trimmed(value)) : std::string();
+        return word == "pause" ? kAwayPauses : word == "mute" ? kAwayMutes : kAwayRuns;
+    }
 
     bool scripted()
     {
@@ -227,7 +240,7 @@ namespace
                            {"60", "60%"}, {"70", "70%"}, {"80", "80%"}, {"90", "90%"}, {"100", "100%"}};
             row.otherwise = 10;
             row.apply = [](const std::string &value)
-            { SetMasterVolume(std::clamp(static_cast<float>(std::atof(value.c_str())), 0.0f, 100.0f) / 100.0f); };
+            { ps2x::audio::setVolume(std::clamp(static_cast<float>(std::atof(value.c_str())), 0.0f, 100.0f) / 100.0f); };
             rows.push_back(std::move(row));
         }
         {
@@ -253,22 +266,47 @@ namespace
             { ps2xInputSetMouseSensitivity(static_cast<float>(std::atof(value.c_str()))); };
             rows.push_back(std::move(row));
         }
-        // In front of what a game has added already, and not in the place
-        // of a line of the game's with the same key.
-        std::vector<Row> merged;
-        for (ps2x::SettingRow &row : rows)
+        // The System page's: behind the lines a game has added, so that the
+        // page is the menu's last, where a launcher that adds lines of its
+        // own to it has it.
+        std::vector<ps2x::SettingRow> behind;
         {
-            const auto same = std::find_if(all.rows.begin(), all.rows.end(),
-                                           [&row](const Row &other) { return other.row.key == row.key; });
-            if (same == all.rows.end())
-                merged.push_back(Row{std::move(row)});
-            else
-            {
-                merged.push_back(std::move(*same));
-                all.rows.erase(same);
-            }
+            ps2x::SettingRow row;
+            row.page = "System";
+            row.key = "system.unfocused";
+            row.environment = "PS2X_UNFOCUSED";
+            row.label = "When Unfocused";
+            row.description = "What the game does while its window is in the background: keeps running, plays on "
+                              "without sound, or waits, silent, until its window is in front again.";
+            row.choices = {{"run", "Keep Running"}, {"mute", "Mute"}, {"pause", "Pause"}};
+            row.apply = [](const std::string &value)
+            { g_away.store(awayFrom(value.c_str()), std::memory_order_relaxed); };
+            behind.push_back(std::move(row));
         }
+        // In front of what a game has added already (or behind it), and not
+        // in the place of a line of the game's with the same key.
+        const auto own = [&all](std::vector<ps2x::SettingRow> &theirs)
+        {
+            std::vector<Row> made;
+            for (ps2x::SettingRow &row : theirs)
+            {
+                const auto same = std::find_if(all.rows.begin(), all.rows.end(),
+                                               [&row](const Row &other) { return other.row.key == row.key; });
+                if (same == all.rows.end())
+                    made.push_back(Row{std::move(row)});
+                else
+                {
+                    made.push_back(std::move(*same));
+                    all.rows.erase(same);
+                }
+            }
+            return made;
+        };
+        std::vector<Row> merged = own(rows);
+        std::vector<Row> last = own(behind);
         for (Row &row : all.rows)
+            merged.push_back(std::move(row));
+        for (Row &row : last)
             merged.push_back(std::move(row));
         all.rows = std::move(merged);
 
@@ -716,11 +754,39 @@ void ps2x::settingsMenuFrame()
     describe(all, now);
 }
 
+void ps2x::windowFocusFrame(bool focused)
+{
+    if (scripted())
+        return;
+    int away = g_away.load(std::memory_order_relaxed);
+    if (away < 0)
+    {
+        away = awayFrom(ps2x::setting("PS2X_UNFOCUSED", "system.unfocused"));
+        g_away.store(away, std::memory_order_relaxed);
+    }
+    ps2x::audio::setMuted(!focused && away != kAwayRuns);
+    const bool holds = !focused && away == kAwayPauses;
+    if (holds == g_awayHolds.load(std::memory_order_relaxed))
+        return;
+    g_awayHolds.store(holds, std::memory_order_release);
+    // In front again: what is down now brought the window there. The pad
+    // is at rest until it has been let go, as after the menu (which keeps
+    // the pad itself if it is open).
+    if (!holds && !g_open.load(std::memory_order_relaxed))
+    {
+        ps2xInputBlock(true);
+        ps2xInputBlock(false);
+    }
+}
+
 // Asked by the EE at a vblank, again and again while it answers yes: the
 // game stands still while the menu is open, but for the few frames a change
-// is given to show in.
+// is given to show in, and while its window is in the background if that is
+// set to pause it.
 bool ps2xSettingsMenuHolds()
 {
+    if (g_awayHolds.load(std::memory_order_acquire))
+        return true;
     if (!g_open.load(std::memory_order_acquire))
         return false;
     int frames = g_frames.load(std::memory_order_relaxed);
