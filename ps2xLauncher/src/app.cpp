@@ -263,8 +263,9 @@ namespace ps2x::launcher
                         "       %s --install <disc>     install from an .iso or the folder holding the disc's files\n"
                         "       %s --prepare [--game=<disc>]   the same install for another launcher: no window,\n"
                         "       %*s                      its progress as lines\n"
+                        "       %s --check <disc>       say whether an .iso or a folder is the game's disc\n"
                         "       %s <guest executable>   run the runtime on that file\n",
-                        program, pad, "", program, program, program, program, program, pad, "", program);
+                        program, pad, "", program, program, program, program, program, pad, "", program, program);
             return 1;
         }
 
@@ -369,6 +370,8 @@ namespace ps2x::launcher
             return args.size() == 2 ? installCli(base, pathFromUtf8(args[1])) : usage();
         if (first == "--prepare")
             return prepareForLauncher(base, std::vector<std::string>(args.begin() + 1, args.end()));
+        if (first == "--check")
+            return args.size() == 2 ? checkCli(pathFromUtf8(args[1])) : usage();
         const bool ours = first == "--play" || first == "--launcher" || first == "--setup";
         if (ours && args.size() != 1)
             return usage();

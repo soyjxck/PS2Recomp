@@ -36,6 +36,10 @@
 //                                Launcher): "progress <0 to 1> <step>" lines
 //                                on stdout, and nothing done where the game
 //                                is installed already
+//   program --check <disc>       says on stdout whether that .iso or folder
+//                                is the game's disc, by the setup's check,
+//                                and returns 0 if it is, else 1; nothing is
+//                                installed
 //   program <guest executable>   the runtime on that file, as it is: what the
 //                                test and recording scripts of a source tree do
 //

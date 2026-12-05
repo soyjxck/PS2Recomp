@@ -138,6 +138,13 @@ void register_ps2_launcher_install_tests()
             write(scratch.dir / "plain" / "README.TXT", "no disc");
             t.IsFalse(identify(scratch.dir / "plain", &source, &err), "a folder without SYSTEM.CNF");
             t.IsFalse(identify(scratch.dir / "missing", &source, &err), "a folder that is not there");
+
+            // --check: the same answer as a line
+            std::string said;
+            t.IsTrue(checkDisc(disc, &said), "--check takes the disc");
+            t.Equals(said, utf8(disc) + ": Test Game (US) TEST-00001, folder (0.00 GB to install)", "and says what it is");
+            t.IsFalse(checkDisc(other, &said), "and not another game's");
+            t.IsTrue(startsWith(said, (utf8(other) + ": this is OTHR-00002").c_str()), "of which it says why: " + said);
         });
 
         tc.Run("--prepare installs the disc, says how far it is, and leaves an installed game alone", [](TestCase &t)

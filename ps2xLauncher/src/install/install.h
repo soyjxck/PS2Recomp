@@ -72,6 +72,15 @@ namespace ps2x::launcher
     // --install <disc>: identify, install, report on stdout.
     int installCli(const fs::path &base, const fs::path &source);
 
+    // --check <disc>: whether `source` (an .iso, or a folder holding a
+    // disc's files) is the game's disc, by the setup's own check (identify),
+    // with nothing installed. *said is the line for it:
+    //   <path>: Drakengard 2 (US) SLUS-21373, disc image (3.27 GB to install)
+    // or "<path>: <what is wrong, and what to do>". checkCli says it on
+    // stdout and returns 0 for the game's disc, 1 for anything else.
+    bool checkDisc(const fs::path &source, std::string *said);
+    int checkCli(const fs::path &source);
+
     // --prepare [--game=<disc>]: the setup for a launcher that runs it with
     // no window (RecompLauncher's and Quiver Launcher's "prepare" step, a
     // port's recomplauncher.json). `arguments` are those after --prepare:

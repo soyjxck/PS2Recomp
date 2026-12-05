@@ -269,6 +269,40 @@ namespace ps2x::launcher
         return 0;
     }
 
+    bool checkDisc(const fs::path &sourcePath, std::string *said)
+    {
+        Source source;
+        std::string err;
+        bool ok = false;
+        try
+        {
+            ok = identify(sourcePath, &source, &err);
+        }
+        catch (const std::exception &thrown)
+        {
+            err = thrown.what();
+        }
+        *said = utf8(sourcePath) + ": ";
+        if (!ok)
+        {
+            *said += err;
+            return false;
+        }
+        char size[48];
+        std::snprintf(size, sizeof(size), " (%.2f GB to install)", static_cast<double>(source.bytes) / 1073741824.0);
+        *said += std::string(game().name) + " (" + game().release + ") " + game().serial + ", " +
+                 (source.image ? "disc image" : "folder") + size;
+        return true;
+    }
+
+    int checkCli(const fs::path &sourcePath)
+    {
+        std::string said;
+        const bool ok = checkDisc(sourcePath, &said);
+        std::printf("%s\n", said.c_str());
+        return ok ? 0 : 1;
+    }
+
     int prepare(const fs::path &base, const std::vector<std::string> &arguments,
                 const std::function<void(const std::string &)> &say)
     {

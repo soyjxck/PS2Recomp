@@ -15,8 +15,15 @@ program --install <disc>     the same install from the command line
 program --prepare [--game=<disc>]
                              the same install for another launcher: no
                              window, its progress as lines
+program --check <disc>       says whether an .iso or a folder is the game's
+                             disc, and installs nothing
 program <guest executable>   the runtime on that file, as it is
 ```
+
+`--check` is the setup's own check of what a player adds (`SYSTEM.CNF`'s
+executable, and its SHA-1), for support and for scripts: one line on stdout,
+`<path>: <the game>, disc image (3.27 GB to install)` or `<path>: <what is
+wrong, and what to do>`, and 0 or 1 returned.
 
 ## What a player sees
 
