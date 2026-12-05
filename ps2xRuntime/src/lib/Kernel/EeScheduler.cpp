@@ -45,10 +45,12 @@ void ps2xInstallGsFinishDelay(EeScheduler &scheduler)
 
 #include "ps2_log.h"
 #include "ps2_runtime_macros.h"
+#include "ps2_crash_report.h"
 
 #include <cstdlib>
 #include <algorithm>
 #include <cassert>
+#include <cstdio>
 #include <cstring>
 #include <limits>
 #include <stdexcept>
@@ -114,11 +116,54 @@ namespace
         } while (candidate != first);
         return 0;
     }
+
+    // The context the executor is running guest code with, null while it
+    // runs none: where the emulated CPU was, for the report of a crash
+    // (ps2_crash_report.h). Its pc is as fresh as the last store of it that
+    // the compiler kept: the function it is in, often the branch before.
+    std::atomic<const R5900Context *> g_guestContext{nullptr};
+
+    void crashNoteGuest(char *text, size_t size)
+    {
+        const R5900Context *context = g_guestContext.load(std::memory_order_relaxed);
+        if (context == nullptr)
+            return;
+        std::snprintf(text, size, "guest pc=0x%08x ra=0x%08x sp=0x%08x (the emulated CPU, on the game thread)",
+                      context->pc, getRegU32(context, 31), getRegU32(context, 29));
+    }
+
+    // PS2X_CRASH_TEST=<emulated seconds>[:kind]: the game thread crashes on
+    // purpose at that time, about to run guest code, so that the report can
+    // be seen in a game. The kinds are ps2x::crashForTest's: null (the
+    // default), terminate, overflow, abort.
+    struct CrashTest
+    {
+        uint64_t tick = 0;
+        const char *kind = "";
+    };
+
+    const CrashTest &crashTest()
+    {
+        static const CrashTest test = []
+        {
+            CrashTest wanted;
+            if (const char *value = std::getenv("PS2X_CRASH_TEST"))
+            {
+                constexpr double kVBlanksPerSecond = 59.94; // as the other switches on the emulated clock count
+                wanted.tick = static_cast<uint64_t>(std::atof(value) * kVBlanksPerSecond);
+                if (const char *colon = std::strchr(value, ':'))
+                    wanted.kind = colon + 1;
+            }
+            return wanted;
+        }();
+        return test;
+    }
 }
 
 EeScheduler::EeScheduler(PS2Runtime &runtime)
     : m_runtime(runtime)
 {
+    ps2x::addCrashNote(crashNoteGuest);
 }
 
 EeScheduler::~EeScheduler()
@@ -346,17 +391,23 @@ void EeScheduler::run()
         {
             m_insideInterrupt = !running->invocations.empty() && running->invocations.back().kind == GuestInvocationKind::Interrupt;
             m_guestExecuting.store(true, std::memory_order_release);
+            g_guestContext.store(&context, std::memory_order_relaxed);
+            if (crashTest().tick != 0u && m_vsyncTick >= crashTest().tick)
+                ps2x::crashForTest(crashTest().kind);
             function(m_rdram, &context, &m_runtime);
+            g_guestContext.store(nullptr, std::memory_order_relaxed);
             m_guestExecuting.store(false, std::memory_order_release);
             m_insideInterrupt = false;
         }
         catch (const EeDispatcherTransfer &)
         {
+            g_guestContext.store(nullptr, std::memory_order_relaxed);
             m_guestExecuting.store(false, std::memory_order_release);
             m_insideInterrupt = false;
         }
         catch (...)
         {
+            g_guestContext.store(nullptr, std::memory_order_relaxed);
             m_guestExecuting.store(false, std::memory_order_release);
             m_running.store(false, std::memory_order_release);
             publishSnapshot();

@@ -436,6 +436,7 @@ endfunction()
 add_library(ps2_runtime STATIC
     src/lib/game_overrides.cpp
     src/lib/ps2_host_cpu.cpp
+    src/lib/ps2_crash_report.cpp
     src/lib/gs/ps2_gif_arbiter.cpp
     src/lib/ps2_audio.cpp
     src/lib/ps2_audio_output.cpp
@@ -805,6 +806,11 @@ target_include_directories(ps2_runtime PUBLIC
 )
 
 target_link_libraries(ps2_runtime PUBLIC ps2_host_backend ffmpeg ps2_iop)
+# The crash report asks the dynamic linker which module an address is in
+# (dladdr, ps2_crash_report.cpp): a library of its own on some systems.
+if(CMAKE_DL_LIBS AND NOT WIN32)
+    target_link_libraries(ps2_runtime PUBLIC ${CMAKE_DL_LIBS})
+endif()
 
 # Direct3D 12 and Vulkan beside OpenGL (display.api, ps2_video.h).
 if(WIN32)

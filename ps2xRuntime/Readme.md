@@ -185,6 +185,62 @@ The menu is drawn with the debug windows' library: a build without
 ## Instruction Patching
 You can patch specific instructions in the recompiled code to fix game issues or implement custom behavior.
 
+## Crash report
+
+A program that dies says so where its errors go (the log file of a windowed
+port, see `ps2xLauncher/Readme.md`, else the terminal), in lines that begin
+with `[crash]`: what happened, the address, the thread, the stack, and where
+the emulated CPU was. `include/ps2_crash_report.h` has the whole description;
+`ps2x::installCrashReport()` installs it, and the runtime's `main` and the
+launcher's `run` both call it, so a port has nothing to do.
+
+```
+[crash] access violation (0xC0000005) writing address 0x0000000000000000, at 0x00007ff6c0aa2b3c on thread 1234
+[crash] at game.exe+0x1a2b3c, thread "GameThread"
+[crash] game.exe: time stamp 0x67512345, size 0x1c94000
+[crash] stack:
+[crash]    0  game.exe+0x1a2b3c
+[crash]    1  game.exe+0x1a2a00
+[crash]    2  KERNEL32.DLL+0x2dda7
+[crash]    3  ntdll.dll+0xc9c5c
+[crash] guest pc=0x001a2b3c ra=0x001a2a00 sp=0x01fffe00 (the emulated CPU, on the game thread)
+[crash] names, where the system has them (without the build's symbols, the nearest function a library exports):
+[crash]    2  BaseThreadInitThunk+0x17
+[crash]    3  RtlUserThreadStart+0x2c
+[crash] end of the report: the program ends with code 0xC0000005
+```
+
+* `module+offset` is what to go by. A release ships no symbols, so the offset
+  is resolved against the symbols or the map of the same build, which the
+  time stamp and size identify: link the release with `/DEBUG` (the `.pdb`
+  stays with the developer) or `/MAP`, and look the offset up there, or load
+  the program in a debugger and ask for `game.exe+0x1a2b3c`. Frame 0 is the
+  instruction that faulted; every other frame is a return address, the
+  instruction after a call.
+* The names are a help where there is one: right when the build's `.pdb` is
+  beside the program, and otherwise the nearest function a library exports,
+  which for a function that is not exported is the wrong one.
+* `guest pc`, `ra` and `sp` are the registers of the context the game thread
+  was running guest code with: `pc` is as fresh as the last store of it that
+  the compiler kept, so it names the recompiled function, often the branch
+  before the fault. The line is missing when no guest code was running.
+* 32 frames are written (48 when the stack begins in `abort()`), and `...`
+  ends a stack that goes on. A stack overflow has its outermost frames
+  written as well, under "the outermost frames of the stack": the first
+  frames are the functions calling each other, those are what began it.
+* After the report the program ends at once with the exit code it would have
+  had (the exception's, or 0xC0000409 for `abort()` and `std::terminate`).
+  Windows' own crash handling is not started.
+
+| | |
+| --- | --- |
+| `PS2X_CRASH_REPORT=0` | No report: the program dies as the system has it die, for a debugger that is to be asked in when it does. (Under a debugger that is already attached, the report stands down by itself on Windows.) |
+| `PS2X_CRASH_TEST=<emulated seconds>[:kind]` | The game thread crashes on purpose at that time, to see the report: `null` (a write through a null pointer, the default), `terminate`, `overflow` (which commits the game thread's whole stack first), `abort`. |
+
+Windows is the tested one. On macOS and Linux the lines come from signal
+handlers and `backtrace()`; there is no report of a stack overflow there, and
+none at all on Android and the Vita.
+
 ## Limitations
 
 * Graphics and sound output require external implementations

@@ -1,5 +1,6 @@
 #include "ps2_runtime.h"
 #include "games_database.h"
+#include "ps2_crash_report.h"
 #include "ps2_host_cpu.h"
 #if defined(PS2X_ENABLE_DEBUG_UI) && !defined(PLATFORM_VITA)
 #include "ps2_debug_panel.h"
@@ -181,7 +182,10 @@ int PS2X_RUNTIME_MAIN(int argc, char *argv[])
         std::cerr << problem << std::endl;
         return 1;
     }
-    setupTerminateLogger();
+    // What a crash leaves in the log (ps2_crash_report.h); it speaks for
+    // std::terminate as well. Where there is none, the logger above does.
+    if (!ps2x::installCrashReport())
+        setupTerminateLogger();
 
     try
     {

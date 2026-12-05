@@ -139,6 +139,23 @@ the game, and rebuild them all.
 | | `<PREFIX>_INSTALL_BASE` | Where the game is installed, in place of the program's folder. |
 | | `RECOMPLAUNCHER` | Set, and not `0`: another launcher updates the port, and GitHub is not asked whatever `[launcher] updates` says. |
 
+## The log
+
+The Windows program is a windowed one, so that a double click opens no
+console. What it prints goes where a parent redirects it, else to the console
+of the terminal that started it, else to `<program>.log` in the install's
+folder (beside the program, unless `<PREFIX>_INSTALL_BASE` says otherwise);
+the run before is kept as `<program>.prev.log`. The game's process writes into
+the launcher's log.
+
+A crash ends the log with a report, lines that begin with `[crash]`: what
+happened, where (`module+offset`, to resolve against the symbols or the map of
+the same build), the stack, and where the emulated CPU was. `run` installs it
+first thing, in the launcher's process and in the game's.
+`ps2xRuntime/Readme.md` ("Crash report") has what the lines mean, and
+`PS2X_CRASH_REPORT=0` and `PS2X_CRASH_TEST=<emulated seconds>`, which turn it
+off and try it out.
+
 ## Tests' switches
 
 | | |

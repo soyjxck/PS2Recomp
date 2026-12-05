@@ -10,6 +10,7 @@
 #include "runtime/ps2_settings.h"
 #include "runtime/ps2_settings_menu.h"
 #include "runtime/ps2_settings_store.h"
+#include "ps2_crash_report.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -358,6 +359,9 @@ namespace ps2x::launcher
     int run(int argc, char *argv[], const Game &described)
     {
         g_game = &described;
+        // First of all, in the launcher's process and in the game's (this
+        // program again): whichever dies says so in the log.
+        ps2x::installCrashReport();
         const fs::path base = installBase();
         routeOutput(base);
         ps2x::setSettingDefaults(described.defaultSettings);
