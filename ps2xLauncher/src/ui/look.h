@@ -6,6 +6,11 @@
 //
 // Every size is in design units, 1/720 of the window's height (px()), so a
 // page is the same at any size and on any display scale.
+//
+// The words are the pages': they hand them over in the player's language
+// (runtime/ps2_lang.h), which may be longer than the English a place was
+// measured for. Buttons, cards and wrapped text grow with their words;
+// fitLine is for a line that has only so much room.
 #pragma once
 
 #ifndef IMGUI_DEFINE_MATH_OPERATORS
@@ -106,8 +111,11 @@ namespace ps2x::launcher::look
                      float track) const;
         // ImGui text in a font and size, wrapped to the region (or the card).
         void para(ImFont *font, float size, ImU32 colour, const char *text);
-        // A path on one line: if it does not fit, its middle gives way to "...".
+        // A path on one line, after `prefix`: if it does not fit, its middle gives way to "...".
         void pathLine(ImFont *font, float size, ImU32 colour, const char *prefix, const std::filesystem::path &path);
+        // `text` on one line no wider than `width` pixels: as it is, or cut
+        // between two characters with "..." after it.
+        std::string fitLine(ImFont *font, float size, const std::string &text, float width) const;
         void say(const std::string &text);
 
         // A button `width` design units wide (0: as wide as its label needs).

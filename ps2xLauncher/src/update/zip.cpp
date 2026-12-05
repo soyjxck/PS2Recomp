@@ -1,10 +1,13 @@
-// .zip reading for the updater: see update/zip.h.
+// .zip reading for the updater: see update/zip.h. What is wrong with an
+// archive is said in the player's language (runtime/ps2_lang.h): the
+// launcher shows it.
 #ifndef _CRT_SECURE_NO_WARNINGS
 #define _CRT_SECURE_NO_WARNINGS
 #endif
 #include "update/zip.h"
 #include "update/file.h"
 #include "update/inflate.h"
+#include "runtime/ps2_lang.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -36,7 +39,7 @@ namespace ps2x::launcher
         File in(zip, "rb");
         if (ec || in.f == nullptr || size < kEndSize)
         {
-            *err = "cannot read the archive";
+            *err = tr("cannot read the archive");
             return false;
         }
         // The end of central directory record: in the last 64 KB (its comment's most) and its own size.
@@ -44,7 +47,7 @@ namespace ps2x::launcher
         std::vector<uint8_t> last(static_cast<size_t>(tail));
         if (!in.seek(size - tail) || !in.read(last.data(), last.size()))
         {
-            *err = "cannot read the archive";
+            *err = tr("cannot read the archive");
             return false;
         }
         size_t end = SIZE_MAX;
@@ -58,31 +61,31 @@ namespace ps2x::launcher
         }
         if (end == SIZE_MAX)
         {
-            *err = "not a .zip archive";
+            *err = tr("not a .zip archive");
             return false;
         }
         const uint32_t count = le16(&last[end + 10]), directorySize = le32(&last[end + 12]), directoryAt = le32(&last[end + 16]);
         if (directoryAt == 0xFFFFFFFFu || count == 0xFFFFu)
         {
-            *err = "a ZIP64 archive, which is not read here";
+            *err = tr("a ZIP64 archive, which is not read here");
             return false;
         }
         if (static_cast<uint64_t>(directoryAt) + directorySize > size)
         {
-            *err = "the archive is cut short";
+            *err = tr("the archive is cut short");
             return false;
         }
         std::vector<uint8_t> directory(directorySize);
         if (!in.seek(directoryAt) || (directorySize != 0 && !in.read(directory.data(), directory.size())))
         {
-            *err = "cannot read the archive";
+            *err = tr("cannot read the archive");
             return false;
         }
         for (size_t p = 0, i = 0; i < count; ++i)
         {
             if (p + kCentralSize > directory.size() || le32(&directory[p]) != kCentralSig)
             {
-                *err = "the archive's directory is damaged";
+                *err = tr("the archive's directory is damaged");
                 return false;
             }
             ZipEntry entry;
@@ -95,34 +98,34 @@ namespace ps2x::launcher
             entry.header = le32(&directory[p + 42]);
             if (p + kCentralSize + nameSize > directory.size())
             {
-                *err = "the archive's directory is damaged";
+                *err = tr("the archive's directory is damaged");
                 return false;
             }
             entry.name.assign(reinterpret_cast<const char *>(&directory[p + kCentralSize]), nameSize);
             entry.dir = !entry.name.empty() && entry.name.back() == '/';
             if (flags & 1u)
             {
-                *err = "an encrypted archive";
+                *err = tr("an encrypted archive");
                 return false;
             }
             if (!entry.dir && entry.method != 0 && entry.method != 8)
             {
-                *err = "the archive uses a compression that is not read here (" + std::to_string(entry.method) + ")";
+                *err = trf("the archive uses a compression that is not read here ({1})", entry.method);
                 return false;
             }
             if (entry.csize == 0xFFFFFFFFu || entry.usize == 0xFFFFFFFFu || entry.header == 0xFFFFFFFFu)
             {
-                *err = "a ZIP64 archive, which is not read here";
+                *err = tr("a ZIP64 archive, which is not read here");
                 return false;
             }
             if (entry.name.empty() || entry.name.find("..") != std::string::npos || entry.name[0] == '/' || entry.name[0] == '\\')
             {
-                *err = "the archive names a file outside its folder";
+                *err = tr("the archive names a file outside its folder");
                 return false;
             }
             if (entry.header + kLocalSize > size || entry.csize > size)
             {
-                *err = "the archive is cut short";
+                *err = tr("the archive is cut short");
                 return false;
             }
             entries->push_back(entry);
@@ -139,7 +142,7 @@ namespace ps2x::launcher
         if (in.f == nullptr || !in.seek(entry.header) || !in.read(local, sizeof(local)) || le32(local) != kLocalSig ||
             !in.seek(entry.header + kLocalSize + le16(&local[26]) + le16(&local[28]))) // past its name and extra field
         {
-            *err = "cannot read " + entry.name + " from the archive";
+            *err = trf("cannot read {1} from the archive", entry.name);
             return false;
         }
         std::error_code ec;
@@ -147,7 +150,7 @@ namespace ps2x::launcher
         File out(dest, "wb");
         if (out.f == nullptr)
         {
-            *err = "cannot write " + utf8(dest);
+            *err = trf("cannot write {1}", utf8(dest));
             return false;
         }
         uint32_t crc = 0;
@@ -198,13 +201,13 @@ namespace ps2x::launcher
         if (whole && std::fflush(out.f) != 0)
             unwritten = true;
         if (cancelled)
-            *err = "cancelled";
+            *err = tr("cancelled");
         else if (unwritten)
-            *err = "disk full or not writable";
+            *err = tr("disk full or not writable");
         else if (cutShort)
-            *err = "the archive is cut short";
+            *err = tr("the archive is cut short");
         else if (!whole || written != entry.usize || crc != entry.crc)
-            *err = entry.name + " in the archive is damaged (its checksum does not match)";
+            *err = trf("{1} in the archive is damaged (its checksum does not match)", entry.name);
         else
             return true;
         return false;

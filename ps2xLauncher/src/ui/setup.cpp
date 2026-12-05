@@ -6,7 +6,8 @@
 //   Welcome -> Game Disc -> Install (space check) -> Installing -> Done / Failed
 //
 // It looks as the launcher does (ui/look.h): the title and the steps on the
-// left, the page in a panel on the right.
+// left, the page in a panel on the right. Its sentences are in the player's
+// language where there is a catalogue for it (runtime/ps2_lang.h).
 //
 // Tests: <ENVIRONMENT>_SETUP_ADD=<path> adds a file or folder as the buttons
 // would; <ENVIRONMENT>_SETUP_AUTO=<n> presses the primary button of the next n
@@ -18,6 +19,7 @@
 #include "ui/window.h"
 #include "game.h"
 #include "install/install.h"
+#include "runtime/ps2_lang.h"
 
 #include <algorithm>
 #include <atomic>
@@ -171,13 +173,13 @@ namespace ps2x::launcher
 
             void addFile()
             {
-                add(pickFiles(windowHandle(), (std::string("Add your ") + game().name + " disc image").c_str()));
+                add(pickFiles(windowHandle(), trf("Add your {1} disc image", gameName()).c_str()));
                 forgetInput();
             }
 
             void addFolder()
             {
-                const fs::path folder = pickFolder(windowHandle(), "The folder that holds the disc's files");
+                const fs::path folder = pickFolder(windowHandle(), tr("The folder that holds the disc's files"));
                 if (!folder.empty())
                     add({folder});
                 forgetInput();
@@ -197,7 +199,8 @@ namespace ps2x::launcher
                 if (!checks.empty())
                 {
                     static const char *const dots[] = {"", ".", "..", "..."};
-                    para(F.regular, 14, kDim, (std::string("Checking") + dots[static_cast<int>(now * 3) % 4]).c_str());
+                    // TRANSLATORS: While a file that was added is looked at; dots follow it.
+                    para(F.regular, 14, kDim, (std::string(tr("Checking")) + dots[static_cast<int>(now * 3) % 4]).c_str());
                 }
                 for (const std::string &note : notes)
                     para(F.regular, 14, kErr, note.c_str());
@@ -230,59 +233,65 @@ namespace ps2x::launcher
             {
                 const Game &g = game();
                 cardBegin();
-                const std::string discAbout = std::string("The ") + g.release + " release (" + g.serial +
-                                              "): an .iso image of the disc, or the folder holding its files.";
+                const std::string discAbout =
+                    trf("The {1} release ({2}): an .iso image of the disc, or the folder holding its files.", g.release,
+                        g.serial);
                 if (disc.set())
-                    needRow("The game disc", discAbout.c_str(), "Added", kOk);
+                    needRow(tr("The game disc"), discAbout.c_str(), tr("Added"), kOk);
                 else if (have.disc)
-                    needRow("The game disc", discAbout.c_str(), "Installed", kOk);
+                    needRow(tr("The game disc"), discAbout.c_str(), tr("Installed"), kOk);
                 else
-                    needRow("The game disc", discAbout.c_str(), "Required", kWarn);
+                    needRow(tr("The game disc"), discAbout.c_str(), tr("Required"), kWarn);
                 if (!have.ready() || disc.set())
                 {
                     const uint64_t space = freeBytes(base);
                     const uint64_t need = disc.set() ? disc.bytes : static_cast<uint64_t>(g.discGigabytes * 1073741824.0);
-                    char about[96];
-                    std::snprintf(about, sizeof(about), "About %.1f GB on the drive the game is installed to.",
-                                  static_cast<double>(need) / 1073741824.0);
-                    const std::string free = space ? sizeText(space) + " free" : "Unknown";
-                    needRow("Free space", about, free.c_str(), space == 0 ? kFaint : space >= need ? kOk : kWarn);
+                    char gigabytes[32];
+                    std::snprintf(gigabytes, sizeof(gigabytes), "%.1f", static_cast<double>(need) / 1073741824.0);
+                    const std::string about = trf("About {1} GB on the drive the game is installed to.", gigabytes);
+                    // TRANSLATORS: The room on a drive, in a small label ("41.3 GB free").
+                    const std::string free = space ? trf("{1} free", sizeText(space)) : tr("Unknown");
+                    needRow(tr("Free space"), about.c_str(), free.c_str(), space == 0 ? kFaint : space >= need ? kOk : kWarn);
                 }
                 cardEnd();
                 para(F.regular, 13, kDim,
-                     have.ready() ? "Add the disc on the next page to install the game afresh. Your saves and settings are kept."
-                                  : "Nothing is changed in what you add. Your saves are kept if you install again.");
+                     have.ready()
+                         ? tr("Add the disc on the next page to install the game afresh. Your saves and settings are kept.")
+                         : tr("Nothing is changed in what you add. Your saves are kept if you install again."));
                 ImGui::Dummy(ImVec2(0, px(2)));
-                pathLine(F.regular, 13, kFaint, have.ready() ? "Installed in " : "Installing to ", base);
+                // TRANSLATORS: A folder's path follows, as it does "Installing to ", "From ", "To " and "In ".
+                pathLine(F.regular, 13, kFaint, have.ready() ? tr("Installed in ") : tr("Installing to "), base);
             }
 
             void pageDisc()
             {
                 const Game &g = game();
                 cardBegin();
-                cardTitle("Game disc", disc.set() ? "Added" : have.disc ? "Installed" : "Needed",
+                cardTitle(tr("Game disc"), disc.set() ? tr("Added") : have.disc ? tr("Installed") : tr("Needed"),
                           disc.set() || have.disc ? kOk : kWarn);
-                para(F.medium, 13, kDim, (std::string(g.serial) + " \xC2\xB7 the " + g.release + " release").c_str());
+                para(F.medium, 13, kDim, trf("{1} \xC2\xB7 the {2} release", g.serial, g.release).c_str());
                 ImGui::Dummy(ImVec2(0, px(4)));
                 if (disc.set())
                 {
                     pathLine(F.regular, 13, alpha(kText, 0.82f), "", disc.path);
                     para(F.regular, 13, kFaint,
-                         (std::string(disc.image ? "Disc image" : "Disc folder") + " \xC2\xB7 " + sizeText(disc.bytes)).c_str());
+                         (std::string(disc.image ? tr("Disc image") : tr("Disc folder")) + " \xC2\xB7 " + sizeText(disc.bytes))
+                             .c_str());
                 }
                 else if (have.disc)
-                    para(F.regular, 14, alpha(kText, 0.82f), "Installed. Add it again to replace it.");
+                    para(F.regular, 14, alpha(kText, 0.82f), tr("Installed. Add it again to replace it."));
                 else
                     para(F.regular, 14, alpha(kText, 0.82f),
-                         (std::string(pickersAvailable() ? "Add the .iso with Add File, or the folder holding the disc's files "
-                                                           "(SYSTEM.CNF, "
-                                                         : "Enter the path of the .iso, or of the folder holding the disc's "
-                                                           "files (SYSTEM.CNF, ") +
-                          g.bootFile + (pickersAvailable() ? ", ...) with Add Folder." : ", ...), below."))
+                         (pickersAvailable() ? trf("Add the .iso with Add File, or the folder holding the disc's files "
+                                                   "(SYSTEM.CNF, {1}, ...) with Add Folder.",
+                                                   g.bootFile)
+                                             : trf("Enter the path of the .iso, or of the folder holding the disc's files "
+                                                   "(SYSTEM.CNF, {1}, ...), below.",
+                                                   g.bootFile))
                              .c_str());
                 cardEnd();
                 statusLines();
-                para(F.regular, 13, kFaint, "A file or folder can also be dropped onto this window.");
+                para(F.regular, 13, kFaint, tr("A file or folder can also be dropped onto this window."));
             }
 
             void pageConfirm()
@@ -290,23 +299,25 @@ namespace ps2x::launcher
                 if (!disc.set())
                 {
                     para(F.regular, 14, alpha(kText, 0.82f),
-                         have.ready() ? "The game is installed, and no disc has been added to install it again."
-                                      : "Add the game disc first.");
+                         have.ready() ? tr("The game is installed, and no disc has been added to install it again.")
+                                      : tr("Add the game disc first."));
                     return;
                 }
                 cardBegin();
-                listRow(kDotMark, kOk, "Game disc", kText, sizeText(disc.bytes).c_str(), kFaint, F.medium, 15);
+                listRow(kDotMark, kOk, tr("Game disc"), kText, sizeText(disc.bytes).c_str(), kFaint, F.medium, 15);
                 ImGui::Dummy(ImVec2(0, px(2)));
-                pathLine(F.regular, 13, kDim, "From ", disc.path);
-                pathLine(F.regular, 13, kDim, "To ", base);
+                pathLine(F.regular, 13, kDim, tr("From "), disc.path);
+                pathLine(F.regular, 13, kDim, tr("To "), base);
                 cardEnd();
                 const uint64_t space = freeBytes(base);
                 para(F.regular, 13, kFaint,
-                     ("Needs " + sizeText(disc.bytes) + (space ? "; " + sizeText(space) + " free on the drive." : ".")).c_str());
+                     (space ? trf("Needs {1}; {2} free on the drive.", sizeText(disc.bytes), sizeText(space))
+                            : trf("Needs {1}.", sizeText(disc.bytes)))
+                         .c_str());
                 if (const uint64_t lacking = spaceShort())
-                    para(F.medium, 14, kErr, ("Not enough space. Free " + sizeText(lacking) + " and come back.").c_str());
+                    para(F.medium, 14, kErr, trf("Not enough space. Free {1} and come back.", sizeText(lacking)).c_str());
                 if (have.ready())
-                    para(F.regular, 13, kFaint, "The installed game is replaced. Your saves and settings are kept.");
+                    para(F.regular, 13, kFaint, tr("The installed game is replaced. Your saves and settings are kept."));
                 statusLines();
             }
 
@@ -323,25 +334,27 @@ namespace ps2x::launcher
                 if (seconds > 3 && d > 0 && d < t)
                 {
                     const double rate = static_cast<double>(d) / seconds, left = static_cast<double>(t - d) / rate;
-                    char text[96];
-                    std::snprintf(text, sizeof(text), " \xC2\xB7 %.0f MB/s, about %d min %02d s left", rate / 1048576.0,
-                                  static_cast<int>(left) / 60, static_cast<int>(left) % 60);
-                    more = text;
+                    char speed[32], seconds[16];
+                    std::snprintf(speed, sizeof(speed), "%.0f", rate / 1048576.0);
+                    std::snprintf(seconds, sizeof(seconds), "%02d", static_cast<int>(left) % 60);
+                    // TRANSLATORS: After "1.2 GB of 3.3 GB" while the game is copied: megabytes a second, and
+                    // the minutes and seconds left. It begins with a space.
+                    more = trf(" \xC2\xB7 {1} MB/s, about {2} min {3} s left", speed, static_cast<int>(left) / 60, seconds);
                 }
                 installProgress(stepNow, d, t, more);
                 if (cancel)
-                    para(F.regular, 13, kWarn, "Cancelling...");
+                    para(F.regular, 13, kWarn, tr("Cancelling..."));
             }
 
             void pageDone()
             {
                 cardBegin();
-                listRow(kTickMark, kOk, "The game", kText, nullptr, kFaint, F.medium, 15);
+                listRow(kTickMark, kOk, tr("The game"), kText, nullptr, kFaint, F.medium, 15);
                 ImGui::Dummy(ImVec2(0, px(2)));
-                pathLine(F.regular, 13, kDim, "In ", base);
+                pathLine(F.regular, 13, kDim, tr("In "), base);
                 cardEnd();
                 para(F.regular, 14, alpha(kText, 0.82f),
-                     "From now on the game opens on its launcher: Play, the settings and the game's files.");
+                     tr("From now on the game opens on its launcher: Play, the settings and the game's files."));
             }
 
             void pageFailed()
@@ -352,8 +365,8 @@ namespace ps2x::launcher
                     ImGui::Dummy(ImVec2(0, px(6)));
                 }
                 para(F.regular, 14, kDim,
-                     have.ready() ? "What was being copied has been removed; the game that was installed is as it was."
-                                  : "What was being copied has been removed.");
+                     have.ready() ? tr("What was being copied has been removed; the game that was installed is as it was.")
+                                  : tr("What was being copied has been removed."));
             }
 
             void startInstall()
@@ -406,7 +419,7 @@ namespace ps2x::launcher
             {
                 switch (of)
                 {
-                case Step::Disc: return disc.set() ? "Added" : have.disc ? "Installed" : "The disc is needed";
+                case Step::Disc: return disc.set() ? tr("Added") : have.disc ? tr("Installed") : tr("The disc is needed");
                 case Step::Confirm:
                     if (step == Step::Installing)
                     {
@@ -415,18 +428,23 @@ namespace ps2x::launcher
                                       static_cast<int>(100.0 * static_cast<double>(done) / static_cast<double>(total)));
                         return percent;
                     }
-                    return step == Step::Done ? "Done" : step == Step::Failed ? (cancel ? "Cancelled" : "Failed") : "";
+                    return step == Step::Done     ? tr("Done")
+                           : step == Step::Failed ? (cancel ? tr("Cancelled") : tr("Failed"))
+                                                  : "";
                 default: return "";
                 }
             }
 
             void steps()
             {
+                // In English: looked up as they are drawn. (Install, the
+                // step's name, is not the button's word in every language:
+                // its context tells the two apart.)
                 static const struct
                 {
                     const char *label;
                     Step step;
-                } list[] = {{"Welcome", Step::Welcome}, {"Game Disc", Step::Disc}, {"Install", Step::Confirm}};
+                } list[] = {{TR_NOOP("Welcome"), Step::Welcome}, {TR_NOOP("Game Disc"), Step::Disc}, {"Install", Step::Confirm}};
                 const int count = static_cast<int>(std::size(list));
                 const Step shown = locked() ? Step::Confirm : step;
                 int at = 0;
@@ -478,14 +496,15 @@ namespace ps2x::launcher
                     }
                     const ImU32 colour = current ? kText : past ? mix(alpha(kText, 0.72f), kText, a) : alpha(kText, 0.42f);
                     const float labelX = x + r * 2 + px(16) + px(6) * a;
-                    draw->AddText(F.medium, px(19), ImVec2(labelX, y + px(1)), colour, list[i].label);
+                    draw->AddText(F.medium, px(19), ImVec2(labelX, y + px(1)), colour,
+                                  list[i].step == Step::Confirm ? trc("heading", "Install") : tr(list[i].label));
                     const std::string note = stepNote(list[i].step);
                     if (!note.empty())
                         draw->AddText(F.regular, px(13), ImVec2(labelX, y + px(25)), current ? kDim : alpha(kDim, 0.7f),
                                       note.c_str());
                     y += pitch;
                 }
-                const std::string version = std::string("Version ") + game().version + "  \xC2\xB7  Setup";
+                const std::string version = trf("Version {1}  \xC2\xB7  Setup", game().version);
                 draw->AddText(F.regular, px(13), ImVec2(px(72), H - px(52)), alpha(kDim, 0.8f), version.c_str());
             }
 
@@ -543,20 +562,20 @@ namespace ps2x::launcher
             {
                 if (pickersAvailable())
                 {
-                    if (button("Add File...", 0, disc.set() || have.disc ? ButtonKind::Quiet : ButtonKind::Main))
+                    if (button(tr("Add File..."), 0, disc.set() || have.disc ? ButtonKind::Quiet : ButtonKind::Main))
                         addFile();
                     ImGui::SameLine(0, px(10));
-                    if (button("Add Folder...", 0))
+                    if (button(tr("Add Folder..."), 0))
                         addFolder();
                     return;
                 }
                 ImGui::PushFont(F.regular, 14);
                 ImGui::SetNextItemWidth(px(260));
-                const bool entered = ImGui::InputTextWithHint("##path", "the .iso, or the folder", typed, sizeof(typed),
+                const bool entered = ImGui::InputTextWithHint("##path", tr("the .iso, or the folder"), typed, sizeof(typed),
                                                               ImGuiInputTextFlags_EnterReturnsTrue);
                 ImGui::PopFont();
                 ImGui::SameLine(0, px(10));
-                if ((button("Add", 0) || entered) && typed[0] != '\0')
+                if ((button(tr("Add"), 0) || entered) && typed[0] != '\0')
                 {
                     add({pathFromUtf8(typed)});
                     typed[0] = '\0';
@@ -573,21 +592,22 @@ namespace ps2x::launcher
                     adding();
                 const bool busy = !checks.empty();
                 // with a game installed there is a launcher to go back to
-                const char *close = have.ready() ? "Close" : "Quit";
+                const char *close = have.ready() ? tr("Close") : tr("Quit");
                 const int closed = have.ready() ? kOtherPage : kQuit;
                 int result = kGoOn;
                 switch (step)
                 {
                 case Step::Welcome:
                     if (have.ready())
-                        switch (choose(y, right, {{.label = close}, {.label = "Play"}, {.label = "Next", .primary = true}}))
+                        switch (choose(y, right,
+                                       {{.label = close}, {.label = tr("Play")}, {.label = tr("Next"), .primary = true}}))
                         {
                         case 0: result = closed; break;
                         case 1: result = kPlay; break;
                         case 2: go(Step::Disc); break;
                         }
                     else
-                        switch (choose(y, right, {{.label = close}, {.label = "Next", .primary = true}}))
+                        switch (choose(y, right, {{.label = close}, {.label = tr("Next"), .primary = true}}))
                         {
                         case 0: result = closed; break;
                         case 1: go(Step::Disc); break;
@@ -595,8 +615,8 @@ namespace ps2x::launcher
                     break;
                 case Step::Disc:
                     switch (choose(y, right,
-                                   {{.label = "Back", .back = true},
-                                    {.label = "Next", .primary = true, .enabled = disc.set() && !busy}}))
+                                   {{.label = tr("Back"), .back = true},
+                                    {.label = tr("Next"), .primary = true, .enabled = disc.set() && !busy}}))
                     {
                     case 0: go(Step::Welcome); break;
                     case 1: go(Step::Confirm); break;
@@ -604,26 +624,28 @@ namespace ps2x::launcher
                     break;
                 case Step::Confirm:
                     switch (choose(y, right,
-                                   {{.label = "Back", .back = true},
-                                    {.label = "Install", .primary = true, .enabled = disc.set() && !busy && spaceShort() == 0}}))
+                                   {{.label = tr("Back"), .back = true},
+                                    {.label = tr("Install"),
+                                     .primary = true,
+                                     .enabled = disc.set() && !busy && spaceShort() == 0}}))
                     {
                     case 0: go(Step::Disc); break;
                     case 1: startInstall(); break;
                     }
                     break;
                 case Step::Installing:
-                    if (choose(y, right, {{.label = cancel ? "Cancelling..." : "Cancel", .enabled = !cancel}}) == 0)
+                    if (choose(y, right, {{.label = cancel ? tr("Cancelling...") : tr("Cancel"), .enabled = !cancel}}) == 0)
                         cancel = true;
                     break;
                 case Step::Done:
-                    switch (choose(y, right, {{.label = close}, {.label = "Play", .primary = true}}))
+                    switch (choose(y, right, {{.label = close}, {.label = tr("Play"), .primary = true}}))
                     {
                     case 0: result = closed; break;
                     case 1: result = kPlay; break;
                     }
                     break;
                 case Step::Failed:
-                    switch (choose(y, right, {{.label = close}, {.label = "Back", .primary = true}}))
+                    switch (choose(y, right, {{.label = close}, {.label = tr("Back"), .primary = true}}))
                     {
                     case 0: result = closed; break;
                     case 1:
@@ -645,21 +667,23 @@ namespace ps2x::launcher
             // the panel's heading, and the line under it
             std::pair<const char *, std::string> heading() const
             {
-                const std::string name = game().name;
                 switch (step)
                 {
                 case Step::Welcome:
                     if (have.ready())
-                        return {"Game Files", name + " is installed. It can be installed again from your disc."};
-                    return {"Welcome", productName() + " installs the game from your own copy of it."};
-                case Step::Disc: return {"Game Disc", "Add your disc. It is checked as it is added."};
-                case Step::Confirm: return {"Install", disc.set() ? "Ready to install." : "Nothing new to install."};
-                case Step::Installing: return {"Installing", "The disc's files are copied; this takes a few minutes."};
-                case Step::Done: return {"Installed", name + " is ready to play."};
+                        return {tr("Game Files"),
+                                trf("{1} is installed. It can be installed again from your disc.", gameName())};
+                    return {tr("Welcome"), trf("{1} installs the game from your own copy of it.", productName())};
+                case Step::Disc: return {tr("Game Disc"), tr("Add your disc. It is checked as it is added.")};
+                case Step::Confirm:
+                    return {trc("heading", "Install"), disc.set() ? tr("Ready to install.") : tr("Nothing new to install.")};
+                case Step::Installing:
+                    return {tr("Installing"), tr("The disc's files are copied; this takes a few minutes.")};
+                case Step::Done: return {tr("Installed"), trf("{1} is ready to play.", gameName())};
                 case Step::Failed:
                     if (cancel)
-                        return {"Cancelled", "Nothing was installed."};
-                    return {"Installation Failed", "Something went wrong while installing."};
+                        return {tr("Cancelled"), tr("Nothing was installed.")};
+                    return {tr("Installation Failed"), tr("Something went wrong while installing.")};
                 }
                 return {"", ""};
             }

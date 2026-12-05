@@ -1,7 +1,10 @@
-// The installer's disc reader: see install/iso.h.
+// The installer's disc reader: see install/iso.h. Why a disc is refused, and
+// what went wrong with a copy, is said in the player's language
+// (runtime/ps2_lang.h).
 #include "install/iso.h"
 #include "install/sha1.h"
 #include "game.h"
+#include "runtime/ps2_lang.h"
 
 #include <algorithm>
 #include <cctype>
@@ -9,12 +12,53 @@
 #include <fstream>
 #include <memory>
 
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 namespace ps2x::launcher
 {
     std::string utf8(const fs::path &p)
     {
         const auto text = p.u8string();
         return std::string(text.begin(), text.end());
+    }
+
+    std::string errorText(const std::error_code &ec)
+    {
+#if defined(_WIN32)
+        // The C++ library gives a system error's text in the code page of
+        // the system: Windows' own text for it is asked for instead, which
+        // comes in the display language and as UTF-16.
+        if (ec.category() == std::system_category())
+        {
+            wchar_t *wide = nullptr;
+            DWORD length = FormatMessageW(
+                FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, nullptr,
+                static_cast<DWORD>(ec.value()), 0, reinterpret_cast<LPWSTR>(&wide), 0, nullptr);
+            while (length != 0 && (wide[length - 1] == L'\r' || wide[length - 1] == L'\n' || wide[length - 1] == L' '))
+                --length;
+            std::string text;
+            if (length != 0)
+            {
+                text.resize(static_cast<size_t>(
+                    WideCharToMultiByte(CP_UTF8, 0, wide, static_cast<int>(length), nullptr, 0, nullptr, nullptr)));
+                WideCharToMultiByte(CP_UTF8, 0, wide, static_cast<int>(length), text.data(), static_cast<int>(text.size()),
+                                    nullptr, nullptr);
+            }
+            if (wide)
+                LocalFree(wide);
+            if (!text.empty())
+                return text;
+        }
+#endif
+        return ec.message();
     }
 
     fs::path pathFromUtf8(const std::string &text)
@@ -102,13 +146,13 @@ namespace ps2x::launcher
         {
             if (depth > 16 || length > (64u << 20))
             {
-                *err = "the disc image's folders are not those of an ISO 9660 image";
+                *err = tr("the disc image's folders are not those of an ISO 9660 image");
                 return false;
             }
             std::vector<uint8_t> directory(length);
             if (!image.read(static_cast<uint64_t>(lba) * kSector, directory.data(), length))
             {
-                *err = "the disc image is cut short (an incomplete copy?)";
+                *err = tr("the disc image is cut short (an incomplete copy?)");
                 return false;
             }
             for (uint32_t at = 0; at < length;)
@@ -131,13 +175,13 @@ namespace ps2x::launcher
                     break;
                 if (flags & 0x80)
                 {
-                    *err = "the disc image has a file split over several extents, which is not supported";
+                    *err = tr("the disc image has a file split over several extents, which is not supported");
                     return false;
                 }
                 const std::string name = isoName(record + 33, nameLength);
                 if (!plainName(name))
                 {
-                    *err = "the disc image has a file whose name is not one a PlayStation 2 disc has";
+                    *err = tr("the disc image has a file whose name is not one a PlayStation 2 disc has");
                     return false;
                 }
                 const std::string path = prefix.empty() ? name : prefix + "/" + name;
@@ -164,7 +208,7 @@ namespace ps2x::launcher
             image.file.open(p, std::ios::binary);
             if (!image.file)
             {
-                *err = "the disc image could not be opened";
+                *err = tr("the disc image could not be opened");
                 return false;
             }
             uint8_t descriptor[kSector];
@@ -184,12 +228,13 @@ namespace ps2x::launcher
                 for (const DiscFile &file : *files)
                     if (!ec && file.offset + file.size > length)
                     {
-                        *err = "the disc image is cut short (an incomplete copy?): " + file.path + " runs past its end";
+                        *err = trf("the disc image is cut short (an incomplete copy?): {1} runs past its end", file.path);
                         return false;
                     }
                 return true;
             }
-            *err = "this is not an ISO 9660 disc image (a .bin/.cue or compressed image has to be converted to .iso)";
+            *err = tr("this is not an ISO 9660 disc image (a .bin/.cue or compressed image has to be converted to "
+                      ".iso)");
             return false;
         }
 
@@ -212,7 +257,7 @@ namespace ps2x::launcher
                 disc = disc || upper(utf8(it->path().filename())) == "SYSTEM.CNF";
             if (!disc)
             {
-                *err = "there is no SYSTEM.CNF in this folder: choose the folder that holds the disc's files";
+                *err = tr("there is no SYSTEM.CNF in this folder: choose the folder that holds the disc's files");
                 return false;
             }
             for (fs::recursive_directory_iterator it(p, fs::directory_options::skip_permission_denied, ec), end;
@@ -237,7 +282,7 @@ namespace ps2x::launcher
             }
             if (ec)
             {
-                *err = "the folder could not be read: " + ec.message();
+                *err = trf("the folder could not be read: {1}", errorText(ec));
                 return false;
             }
             return true;
@@ -299,7 +344,7 @@ namespace ps2x::launcher
         disc->total = 0;
         if (!fs::exists(source, ec))
         {
-            *err = "there is no such file or folder";
+            *err = tr("there is no such file or folder");
             return false;
         }
         disc->isImage = fs::is_regular_file(source, ec);
@@ -312,21 +357,22 @@ namespace ps2x::launcher
         const std::string boot = readDiscFile(*disc, "SYSTEM.CNF", &cnf) ? bootName(cnf) : std::string();
         if (boot.empty())
         {
-            *err = disc->isImage ? "this is not a PlayStation 2 game disc (it has no SYSTEM.CNF that boots a game)"
-                                 : "there is no SYSTEM.CNF in this folder: choose the folder that holds the disc's files";
+            *err = disc->isImage
+                       ? tr("this is not a PlayStation 2 game disc (it has no SYSTEM.CNF that boots a game)")
+                       : tr("there is no SYSTEM.CNF in this folder: choose the folder that holds the disc's files");
             return false;
         }
         const Game &wanted = game();
         if (boot != wanted.bootFile)
         {
-            *err = "this is " + serialOf(boot) + ", not " + wanted.name + " (" + wanted.release + ") " + wanted.serial +
-                   ". Only that release is supported.";
+            *err = trf("this is {1}, not {2} ({3}) {4}. Only that release is supported.", serialOf(boot), gameName(),
+                       wanted.release, wanted.serial);
             return false;
         }
         std::vector<uint8_t> executable;
         if (!readDiscFile(*disc, wanted.bootFile, &executable))
         {
-            *err = std::string("the disc's ") + wanted.bootFile + " could not be read";
+            *err = trf("the disc's {1} could not be read", wanted.bootFile);
             return false;
         }
         Sha1 hash;
@@ -334,8 +380,9 @@ namespace ps2x::launcher
         const std::string sha1 = hash.hex();
         if (sha1 != wanted.bootSha1)
         {
-            *err = std::string("this disc's ") + wanted.bootFile + " is not the one this build was made from (SHA-1 " + sha1 +
-                   "): another pressing, or a damaged or modified copy";
+            *err = trf("this disc's {1} is not the one this build was made from (SHA-1 {2}): another pressing, or a "
+                       "damaged or modified copy",
+                       wanted.bootFile, sha1);
             return false;
         }
         return true;
@@ -353,7 +400,7 @@ namespace ps2x::launcher
             image.open(disc.source, std::ios::binary);
             if (!image)
             {
-                *err = "the disc image could not be opened";
+                *err = tr("the disc image could not be opened");
                 return false;
             }
         }
@@ -366,7 +413,7 @@ namespace ps2x::launcher
             std::ofstream out(to, std::ios::binary | std::ios::trunc);
             if (!out)
             {
-                *err = "could not write " + utf8(to);
+                *err = trf("could not write {1}", utf8(to));
                 return false;
             }
             std::ifstream own;
@@ -380,7 +427,7 @@ namespace ps2x::launcher
                 own.open(file.source, std::ios::binary);
                 if (!own)
                 {
-                    *err = "could not read " + utf8(file.source);
+                    *err = trf("could not read {1}", utf8(file.source));
                     return false;
                 }
             }
@@ -391,27 +438,28 @@ namespace ps2x::launcher
                 in.read(buffer.get(), static_cast<std::streamsize>(size));
                 if (static_cast<size_t>(in.gcount()) != size)
                 {
-                    *err = "a read failed in " + file.path + (disc.isImage ? " (the disc image is cut short?)" : "");
+                    *err = disc.isImage ? trf("a read failed in {1} (the disc image is cut short?)", file.path)
+                                        : trf("a read failed in {1}", file.path);
                     return false;
                 }
                 out.write(buffer.get(), static_cast<std::streamsize>(size));
                 if (!out)
                 {
-                    *err = "a write failed for " + utf8(to) + " (is the drive full?)";
+                    *err = trf("a write failed for {1} (is the drive full?)", utf8(to));
                     return false;
                 }
                 left -= size;
                 done += size;
                 if (!progress(done, disc.total))
                 {
-                    *err = "cancelled";
+                    *err = tr("cancelled");
                     return false;
                 }
             }
             out.close();
             if (!out)
             {
-                *err = "a write failed for " + utf8(to) + " (is the drive full?)";
+                *err = trf("a write failed for {1} (is the drive full?)", utf8(to));
                 return false;
             }
         }

@@ -239,13 +239,39 @@ namespace ps2x::launcher
 #endif
         }
 
+#if defined(_WIN32)
+        UINT g_consolePage = 0; // the console's code page as it was found
+
+        void consoleAsItWas()
+        {
+            SetConsoleOutputCP(g_consolePage);
+        }
+#endif
+
+        // What the command line's commands say has paths in it, and words in
+        // the player's language: UTF-8, which a Windows console takes for
+        // its own code page unless told. It is told, and at the program's end
+        // put back as it was. Nothing to do where the output is not a
+        // console, or the console is not this program's.
+        void consoleInUtf8()
+        {
+#if defined(_WIN32)
+            const UINT page = GetConsoleOutputCP(); // 0 without a console
+            if (page != 0 && page != CP_UTF8 && SetConsoleOutputCP(CP_UTF8))
+            {
+                g_consolePage = page;
+                std::atexit(consoleAsItWas);
+            }
+#endif
+        }
+
         void noWindow(const fs::path &base)
         {
-            const std::string text = std::string("Setup could not open its window.\n\n"
-                                                 "The game can be installed from a command prompt instead:\n\n") +
-                                     game().program + " --install <the disc's .iso, or the folder holding its files>\n\n"
-                                                      "It is installed in " +
-                                     utf8(base);
+            const std::string text = trf("Setup could not open its window.\n\n"
+                                         "The game can be installed from a command prompt instead:\n\n"
+                                         "{1} --install <the disc's .iso, or the folder holding its files>\n\n"
+                                         "It is installed in {2}",
+                                         game().program, utf8(base));
 #if defined(_WIN32)
             MessageBoxW(nullptr, wide(text).c_str(), wide(productName()).c_str(), MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
 #endif
@@ -370,6 +396,12 @@ namespace ps2x::launcher
         const std::string first = args.empty() ? std::string() : args[0];
         if (first == "--help" || first == "-h")
             return usage();
+        // What these three say is for a person to read, or for a launcher
+        // to show one: in the player's language (runtime/ps2_lang.h), which
+        // is PS2X_UI_LANGUAGE's, else the settings file's where the command
+        // is given in the install's folder, else the system's.
+        if (first == "--install" || first == "--prepare" || first == "--check")
+            consoleInUtf8();
         if (first == "--install")
             return args.size() == 2 ? installCli(base, pathFromUtf8(args[1])) : usage();
         if (first == "--prepare")

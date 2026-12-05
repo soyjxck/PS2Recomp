@@ -3,6 +3,7 @@
 // one file (CloseWindow, Rectangle).
 #if defined(_WIN32)
 #include "ui/ui.h"
+#include "runtime/ps2_lang.h"
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -50,7 +51,8 @@ namespace ps2x::launcher
             dialog->SetTitle(widen(title).c_str());
             if (!folder)
             {
-                const COMDLG_FILTERSPEC filters[] = {{L"Disc images (*.iso)", L"*.iso"}, {L"All files", L"*.*"}};
+                const std::wstring images = widen(tr("Disc images (*.iso)")), all = widen(tr("All files"));
+                const COMDLG_FILTERSPEC filters[] = {{images.c_str(), L"*.iso"}, {all.c_str(), L"*.*"}};
                 dialog->SetFileTypes(2, filters);
             }
             if (SUCCEEDED(dialog->Show(static_cast<HWND>(window))))

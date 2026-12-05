@@ -2,6 +2,7 @@
 #include "ui/look.h"
 #include "game.h"
 #include "launcher_fonts.h" // generated: kFont_*
+#include "runtime/ps2_lang.h"
 
 #include "imgui_internal.h" // ImLerp
 
@@ -56,12 +57,14 @@ namespace ps2x::launcher::look
 
     std::string sizeText(uint64_t bytes)
     {
-        char text[32];
+        char number[32];
         if (bytes >= (1ull << 30))
-            std::snprintf(text, sizeof(text), "%.1f GB", static_cast<double>(bytes) / 1073741824.0);
-        else
-            std::snprintf(text, sizeof(text), "%.0f MB", static_cast<double>(bytes) / 1048576.0);
-        return text;
+        {
+            std::snprintf(number, sizeof(number), "%.1f", static_cast<double>(bytes) / 1073741824.0);
+            return ps2x::trf("{1} GB", number);
+        }
+        std::snprintf(number, sizeof(number), "%.0f", static_cast<double>(bytes) / 1048576.0);
+        return ps2x::trf("{1} MB", number);
     }
 
     Picture outlinePicture(const float *xy, const int *counts, int contours, int size)
@@ -108,6 +111,11 @@ namespace ps2x::launcher::look
         return picture;
     }
 
+    // Inter has Latin, Cyrillic and Greek, and the faces are drawn from as
+    // their letters are asked for, at the size they are asked for in (the
+    // window's renderer takes the atlas as it grows): a language in one of
+    // those scripts needs no list of letters here. One in another script
+    // needs a face added for it.
     void loadFonts(Fonts &fonts)
     {
         ImGuiIO &io = ImGui::GetIO();
@@ -257,6 +265,26 @@ namespace ps2x::launcher::look
         label(font, size, colour, out.c_str());
     }
 
+    std::string Kit::fitLine(ImFont *font, float size, const std::string &text, float width) const
+    {
+        if (textSize(font, size, text.c_str()).x <= width)
+            return text;
+        std::string cut = text;
+        while (!cut.empty())
+        {
+            // a whole character off the end, however many bytes it has
+            while (!cut.empty() && (static_cast<unsigned char>(cut.back()) & 0xC0) == 0x80)
+                cut.pop_back();
+            if (!cut.empty())
+                cut.pop_back();
+            while (!cut.empty() && cut.back() == ' ')
+                cut.pop_back();
+            if (textSize(font, size, (cut + "...").c_str()).x <= width)
+                break;
+        }
+        return cut + "...";
+    }
+
     void Kit::say(const std::string &text)
     {
         toast = text;
@@ -404,12 +432,12 @@ namespace ps2x::launcher::look
 
     void Kit::installProgress(const std::string &what, uint64_t done, uint64_t total, const std::string &more)
     {
-        label(F.semibold, 19, kText, what.empty() ? "Starting..." : what.c_str());
+        label(F.semibold, 19, kText, what.empty() ? ps2x::tr("Starting...") : what.c_str());
         ImGui::Dummy(ImVec2(0, px(14)));
         progress(total ? static_cast<float>(static_cast<double>(done) / static_cast<double>(total)) : 0.0f);
         ImGui::Dummy(ImVec2(0, px(8)));
         if (!what.empty())
-            para(F.regular, 13, kDim, (sizeText(done) + " of " + sizeText(total) + more).c_str());
+            para(F.regular, 13, kDim, (ps2x::trf("{1} of {2}", sizeText(done), sizeText(total)) + more).c_str());
     }
 
     bool Kit::confirmPressed()

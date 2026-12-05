@@ -1,4 +1,7 @@
-// Updates from a port's GitHub releases: see update/update.h.
+// Updates from a port's GitHub releases: see update/update.h. What the
+// launcher shows of an update, its steps and why one failed, is said in the
+// player's language (runtime/ps2_lang.h); the lines for the log, which begin
+// with "[update]", are not, but for a reason they repeat.
 #ifndef _CRT_SECURE_NO_WARNINGS
 #define _CRT_SECURE_NO_WARNINGS
 #endif
@@ -6,6 +9,7 @@
 #include "update/file.h"
 #include "update/sha256.h"
 #include "update/zip.h"
+#include "runtime/ps2_lang.h"
 
 #include <algorithm>
 #include <cctype>
@@ -450,7 +454,7 @@ namespace ps2x::launcher
             parts.dwHostNameLength = parts.dwUrlPathLength = parts.dwExtraInfoLength = static_cast<DWORD>(-1);
             if (!WinHttpCrackUrl(address.c_str(), 0, 0, &parts) || parts.nScheme != INTERNET_SCHEME_HTTPS)
             {
-                *err = "not an https address: " + url;
+                *err = trf("not an https address: {1}", url);
                 return false;
             }
             const std::wstring host(parts.lpszHostName, parts.dwHostNameLength);
@@ -472,7 +476,7 @@ namespace ps2x::launcher
                                     headers != nullptr ? static_cast<DWORD>(-1L) : 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) ||
                 !WinHttpReceiveResponse(request.h, nullptr))
             {
-                *err = "GitHub could not be reached (error " + std::to_string(GetLastError()) + ")";
+                *err = trf("GitHub could not be reached (error {1})", GetLastError());
                 return false;
             }
             DWORD code = 0, size = sizeof(code);
@@ -480,7 +484,7 @@ namespace ps2x::launcher
                                 &code, &size, WINHTTP_NO_HEADER_INDEX);
             if (code != 200)
             {
-                *err = "GitHub answered " + std::to_string(code);
+                *err = trf("GitHub answered {1}", code);
                 return false;
             }
             DWORD length = 0;
@@ -495,25 +499,25 @@ namespace ps2x::launcher
             {
                 if (cancel != nullptr && *cancel)
                 {
-                    *err = "Cancelled";
+                    *err = tr("Cancelled");
                     return false;
                 }
                 DWORD available = 0, read = 0;
                 if (!WinHttpQueryDataAvailable(request.h, &available))
                 {
-                    *err = "the download stopped (error " + std::to_string(GetLastError()) + ")";
+                    *err = trf("the download stopped (error {1})", GetLastError());
                     return false;
                 }
                 if (available == 0)
                     return true;
                 if (!WinHttpReadData(request.h, buffer.data(), std::min<DWORD>(available, static_cast<DWORD>(buffer.size())), &read))
                 {
-                    *err = "the download stopped (error " + std::to_string(GetLastError()) + ")";
+                    *err = trf("the download stopped (error {1})", GetLastError());
                     return false;
                 }
                 if (!sink(buffer.data(), read))
                 {
-                    *err = "could not write the download";
+                    *err = tr("could not write the download");
                     return false;
                 }
                 if (got != nullptr)
@@ -721,11 +725,11 @@ namespace ps2x::launcher
     {
         switch (step.load())
         {
-        case kDownloading: return "Downloading";
-        case kChecking: return "Checking the download";
-        case kUnpacking: return "Unpacking";
-        case kInstalling: return "Installing";
-        default: return "Done";
+        case kDownloading: return tr("Downloading");
+        case kChecking: return tr("Checking the download");
+        case kUnpacking: return tr("Unpacking");
+        case kInstalling: return tr("Installing");
+        default: return tr("Done");
         }
     }
 
@@ -758,18 +762,18 @@ namespace ps2x::launcher
                 finished = true;
             };
 #ifndef _WIN32
-            fail("Updates are installed this way on Windows only.");
+            fail(tr("Updates are installed this way on Windows only."));
 #else
             std::error_code ec;
             const fs::path work = dir / kWorkDir, files = work / "files";
             fs::remove_all(files, ec); // a cancelled or failed attempt's
             fs::create_directories(files, ec);
             if (ec)
-                return fail("Could not make the folder " + utf8(files) + ".");
+                return fail(trf("Could not make the folder {1}.", utf8(files)));
             const fs::space_info space = fs::space(dir, ec);
             if (!ec && release.size != 0 && space.available < release.size * 4u)
-                return fail("Not enough space on the drive: the update needs about " + std::to_string(release.size * 4u >> 20) +
-                            " MB while it is installed.");
+                return fail(trf("Not enough space on the drive: the update needs about {1} MB while it is installed.",
+                                release.size * 4u >> 20));
 
             // 1. the download, hashed as it is written
             const fs::path zip = work / pathFromUtf8(release.name);
@@ -778,7 +782,7 @@ namespace ps2x::launcher
             {
                 File out(zip, "wb");
                 if (out.f == nullptr)
-                    return fail("Could not write " + utf8(zip) + ".");
+                    return fail(trf("Could not write {1}.", utf8(zip)));
                 const auto sink = [&](const uint8_t *p, size_t size)
                 {
                     sha.update(p, size);
@@ -797,8 +801,8 @@ namespace ps2x::launcher
                         whole = sink(buffer.data(), size) && !cancel;
                         done += size;
                     }
-                    if (!whole)
-                        err = cancel ? "Cancelled" : std::string("cannot read ") + test;
+                    if (!whole && !cancel)
+                        err = std::string("cannot read ") + test;
                 }
                 else
                 {
@@ -807,25 +811,26 @@ namespace ps2x::launcher
                 if (whole && std::fflush(out.f) != 0)
                 {
                     whole = false;
-                    err = "could not write the download";
+                    err = tr("could not write the download");
                 }
+                // A download that was cancelled says only that, whatever it stopped on.
                 if (!whole)
-                    return fail(err == "Cancelled" ? err : "The download failed: " + err + ".");
+                    return fail(cancel ? std::string(tr("Cancelled")) : trf("The download failed: {1}.", err));
             }
 
             // 2. its size and hash, as GitHub lists them
             step = kChecking;
             if (release.size != 0 && got != release.size)
-                return fail("The download is not the size GitHub lists for it. Nothing was installed.");
+                return fail(tr("The download is not the size GitHub lists for it. Nothing was installed."));
             if (sha.hex() != release.sha256)
-                return fail("The download does not match the SHA-256 GitHub lists for it. Nothing was installed.");
+                return fail(tr("The download does not match the SHA-256 GitHub lists for it. Nothing was installed."));
 
             // 3. unpacked, every entry checked against its CRC-32
             step = kUnpacking;
             std::vector<ZipEntry> entries;
             std::string err;
             if (!zipList(zip, &entries, &err))
-                return fail("The download could not be unpacked: " + err + ".");
+                return fail(trf("The download could not be unpacked: {1}.", err));
             // Names as Windows PowerShell's Compress-Archive writes them are
             // '\' separated, so a folder's entry ends in '\'.
             const auto slashed = [](std::string name)
@@ -862,7 +867,7 @@ namespace ps2x::launcher
                     continue;
                 const std::string relative = name.substr(top.size());
                 if (!safePath(relative))
-                    return fail("The download names a file outside its folder (" + name + "). Nothing was installed.");
+                    return fail(trf("The download names a file outside its folder ({1}). Nothing was installed.", name));
                 if (kept(target, relative, dir))
                     continue;
                 hasProgram |= lower(relative) == lower(target.program);
@@ -870,7 +875,7 @@ namespace ps2x::launcher
                 packed += entry.csize;
             }
             if (!hasProgram)
-                return fail("The download has no " + target.program + ". Nothing was installed.");
+                return fail(trf("The download has no {1}. Nothing was installed.", target.program));
             done = 0;
             total = packed != 0 ? packed : 1;
             uint64_t before = 0;
@@ -883,11 +888,12 @@ namespace ps2x::launcher
                                     return !cancel;
                                 },
                                 &err))
-                    return fail(cancel ? "Cancelled" : "The download could not be unpacked (" + item.relative + "): " + err + ".");
+                    return fail(cancel ? std::string(tr("Cancelled"))
+                                       : trf("The download could not be unpacked ({1}): {2}.", item.relative, err));
                 before += item.entry->csize;
             }
             if (cancel)
-                return fail("Cancelled");
+                return fail(tr("Cancelled"));
             fs::remove(zip, ec);
 
             // 4. swapped in: the old file aside as <name>.old, the new one in
@@ -933,9 +939,12 @@ namespace ps2x::launcher
                         back = false;
                 }
                 changed = !back;
-                return fail(failed + " could not be replaced (is another program using it?). " +
-                            (back ? "Every file was put back as it was."
-                                  : "Some files could not be put back: unzip the release over this folder to finish."));
+                return fail(back ? trf("{1} could not be replaced (is another program using it?). Every file was put back "
+                                       "as it was.",
+                                       failed)
+                                 : trf("{1} could not be replaced (is another program using it?). Some files could not be "
+                                       "put back: unzip the release over this folder to finish.",
+                                       failed));
             }
 
             // 5. what is left goes at the new version's first start

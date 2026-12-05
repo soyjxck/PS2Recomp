@@ -1,7 +1,12 @@
-// The installer's core: see install/install.h.
+// The installer's core: see install/install.h. What it says of an install,
+// its steps and what went wrong, it says in the player's language
+// (runtime/ps2_lang.h): the setup shows it, and so does a launcher that runs
+// --prepare. The words of the lines themselves (progress, wrong-input) and
+// what goes to stderr are for programs and logs, and stay as they are.
 #include "install/install.h"
 #include "install/sha1.h"
 #include "game.h"
+#include "runtime/ps2_lang.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -42,7 +47,7 @@ namespace ps2x::launcher
             fs::rename(from, to, ec);
             if (ec)
             {
-                *err = "could not move " + utf8(to.filename()) + " into place: " + ec.message();
+                *err = trf("could not move {1} into place: {2}", utf8(to.filename()), errorText(ec));
                 return false;
             }
             return true;
@@ -72,6 +77,27 @@ namespace ps2x::launcher
                 line.resize(end);
             }
             return line;
+        }
+
+        // "Drakengard 2 (US) SLUS-21373, disc image": what a disc that was
+        // checked is, with what installing it takes if `gigabytes` is given.
+        std::string discSaid(const Source &source, const char *gigabytes = nullptr)
+        {
+            // TRANSLATORS: What a disc is, after the game's name: "Drakengard 2 (US) SLUS-21373, disc image".
+            const char *kind = source.image ? tr("disc image") : tr("folder");
+            // TRANSLATORS: A disc that was checked, on the command line: the game's name, its region, its
+            // serial, "disc image" or "folder", and how much installing it writes.
+            if (gigabytes)
+                return trf("{1} ({2}) {3}, {4} ({5} GB to install)", gameName(), game().release, game().serial, kind,
+                           gigabytes);
+            return trf("{1} ({2}) {3}, {4}", gameName(), game().release, game().serial, kind);
+        }
+
+        std::string gigabytesOf(uint64_t bytes, const char *format)
+        {
+            char text[32];
+            std::snprintf(text, sizeof(text), format, static_cast<double>(bytes) / 1073741824.0);
+            return text;
         }
     }
 
@@ -173,7 +199,7 @@ namespace ps2x::launcher
         fs::create_directories(folder, ec);
         if (ec)
         {
-            *err = "could not create " + utf8(folder) + ": " + ec.message();
+            *err = trf("could not create {1}: {2}", utf8(folder), errorText(ec));
             return false;
         }
         fs::remove_all(stage, ec); // a run that was cut short
@@ -185,21 +211,21 @@ namespace ps2x::launcher
         if (!disc.isImage && fs::equivalent(source.path, folder, ec))
             return true;
 
-        if (!progress(0, disc.total, "Copying the game"))
+        const std::string copying = tr("Copying the game");
+        if (!progress(0, disc.total, copying))
         {
-            *err = "cancelled";
+            *err = tr("cancelled");
             return false;
         }
         if (!copyDisc(
-                disc, stage, [&](uint64_t done, uint64_t total) { return progress(done, total, "Copying the game"); },
-                err))
+                disc, stage, [&](uint64_t done, uint64_t total) { return progress(done, total, copying); }, err))
         {
             fs::remove_all(stage, ec);
             return false;
         }
 
         // Into place, the executable last: installed() goes by it.
-        progress(disc.total, disc.total, "Finishing");
+        progress(disc.total, disc.total, tr("Finishing"));
         for (int last = 0; last < 2; ++last)
             for (const DiscFile &file : disc.files)
             {
@@ -215,7 +241,7 @@ namespace ps2x::launcher
         fs::remove_all(stage, ec);
         if (!installed(base).ready())
         {
-            *err = "the copy in " + utf8(folder) + " does not check out (a failing drive?)";
+            *err = trf("the copy in {1} does not check out (a failing drive?)", utf8(folder));
             return false;
         }
         return true;
@@ -230,14 +256,14 @@ namespace ps2x::launcher
             std::printf("%s: %s\n", utf8(sourcePath).c_str(), err.c_str());
             return 1;
         }
-        std::printf("%s: %s (%s) %s, %s\n", utf8(sourcePath).c_str(), game().name, game().release, game().serial,
-                    source.image ? "disc image" : "folder");
+        std::printf("%s: %s\n", utf8(sourcePath).c_str(), discSaid(source).c_str());
         const uint64_t space = freeBytes(base);
-        std::printf("installing %.2f GB into %s (%.1f GB free)\n", source.bytes / 1073741824.0, utf8(base).c_str(),
-                    space / 1073741824.0);
+        std::printf("%s\n", trf("installing {1} GB into {2} ({3} GB free)", gigabytesOf(source.bytes, "%.2f"), utf8(base),
+                                gigabytesOf(space, "%.1f"))
+                                .c_str());
         if (space != 0 && source.bytes > space)
         {
-            std::printf("not enough space\n");
+            std::printf("%s\n", tr("not enough space"));
             return 1;
         }
         int lastPercent = -1;
@@ -262,10 +288,10 @@ namespace ps2x::launcher
         std::printf("\n");
         if (!ok)
         {
-            std::printf("install failed: %s\n", err.c_str());
+            std::printf("%s\n", trf("install failed: {1}", err).c_str());
             return 1;
         }
-        std::printf("installed\n");
+        std::printf("%s\n", tr("installed"));
         return 0;
     }
 
@@ -288,10 +314,7 @@ namespace ps2x::launcher
             *said += err;
             return false;
         }
-        char size[48];
-        std::snprintf(size, sizeof(size), " (%.2f GB to install)", static_cast<double>(source.bytes) / 1073741824.0);
-        *said += std::string(game().name) + " (" + game().release + ") " + game().serial + ", " +
-                 (source.image ? "disc image" : "folder") + size;
+        *said += discSaid(source, gigabytesOf(source.bytes, "%.2f").c_str());
         return true;
     }
 
@@ -317,7 +340,7 @@ namespace ps2x::launcher
             say(oneLine(why, 600));
             return 1;
         };
-        progressLine(0, "Checking your files");
+        progressLine(0, tr("Checking your files"));
 
         // The disc, by the name of the argument it comes in.
         const std::string named = "--game=";
@@ -351,20 +374,18 @@ namespace ps2x::launcher
             if (!source.set())
             {
                 if (!have)
-                    return failed(std::string("The game is not installed yet: choose your ") + game().name +
-                                  " disc (an .iso, or the folder holding the disc's files).");
-                progressLine(1, "Already installed");
+                    return failed(trf("The game is not installed yet: choose your {1} disc (an .iso, or the folder holding "
+                                      "the disc's files).",
+                                      gameName()));
+                progressLine(1, tr("Already installed"));
                 return 0;
             }
 
             const uint64_t space = freeBytes(base);
             if (space != 0 && source.bytes > space)
             {
-                char text[160];
-                std::snprintf(text, sizeof(text),
-                              "Not enough free space: the install needs %.1f GB and the drive has %.1f GB.",
-                              static_cast<double>(source.bytes) / 1073741824.0, static_cast<double>(space) / 1073741824.0);
-                return failed(text);
+                return failed(trf("Not enough free space: the install needs {1} GB and the drive has {2} GB.",
+                                  gigabytesOf(source.bytes, "%.1f"), gigabytesOf(space, "%.1f")));
             }
             // A line each time the step changes or it gets half a percent further.
             double shown = -1;
@@ -384,15 +405,15 @@ namespace ps2x::launcher
                 },
                 &err);
             if (!ok)
-                return failed("The install failed: " + err);
+                return failed(trf("The install failed: {1}", err));
             if (!installed(base).ready())
-                return failed("The install finished, but the game is not ready to play.");
+                return failed(tr("The install finished, but the game is not ready to play."));
         }
         catch (const std::exception &thrown)
         {
-            return failed(std::string("The install failed: ") + thrown.what());
+            return failed(trf("The install failed: {1}", thrown.what()));
         }
-        progressLine(1, "Installed");
+        progressLine(1, tr("Installed"));
         return 0;
     }
 

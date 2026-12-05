@@ -3,6 +3,7 @@
 #pragma once
 
 #include "ps2x_launcher.h"
+#include "runtime/ps2_lang.h"
 
 #include <filesystem>
 #include <string>
@@ -14,7 +15,15 @@ namespace ps2x::launcher
     const Game &game();
 
     // "Drakengard 2 Recompiled": the windows' title, the folder on a Mac.
+    // The same in every language.
     std::string productName();
+
+    // The game's name as a sentence has it, in the player's language where
+    // the game's catalogue gives it one (runtime/ps2_lang.h).
+    inline const char *gameName()
+    {
+        return tr(game().name);
+    }
 
     // The game's environment variable <ENVIRONMENT>_<name>: its name, and its
     // value, nullptr when it is not set or empty.

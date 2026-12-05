@@ -49,6 +49,15 @@
 // beside them. Built without PS2X_ENABLE_DEBUG_UI there are no windows: the
 // command line installs, and the game starts at once.
 //
+// The launcher, the setup and the settings menu speak the player's language
+// where there is a catalogue for it in the lang folder beside the program
+// (runtime/ps2_lang.h; Readme.md, "Languages"). What a game says of itself
+// here it says in English: its name, its credits' roles and owners, their
+// note, and the lines it adds to the settings menu are looked up as they
+// are shown. A game that ships a catalogue of its own for them marks them
+// with TR_NOOP("...") for tools/lang.py; one that does not is shown as it
+// is written.
+//
 // Readme.md beside this library has the settings, the tests' switches and how
 // a game's CMake takes it in.
 
@@ -79,7 +88,8 @@ namespace ps2x::launcher
 
     // An entry of the launcher's Credits panel: whose work it is, what it
     // does in the port, and its owner's line (who holds it, under which
-    // licence). The last two may be "".
+    // licence). The last two may be "", and are shown in the player's
+    // language where the game's catalogue has them; the name is a name.
     struct Credit
     {
         const char *name = "";  // "PS2Recomp"
@@ -89,7 +99,9 @@ namespace ps2x::launcher
 
     struct Game
     {
-        // "Drakengard 2": in sentences and window titles ("Drakengard 2 Recompiled").
+        // "Drakengard 2": in sentences and window titles ("Drakengard 2
+        // Recompiled"). A sentence has it in the player's language, where the
+        // game's catalogue gives it another; the title is the same in all.
         const char *name = "";
         // The title at the top left of the launcher: the word, and a mark
         // after it in the accent colour ("DRAKENGARD", "2"; the mark may be "").
@@ -107,7 +119,7 @@ namespace ps2x::launcher
         // The disc the build was recompiled from. Only that one is installed:
         // SYSTEM.CNF must boot `bootFile`, and the file must have this SHA-1.
         const char *serial = "";   // "SLUS-21373"
-        const char *release = "";  // "USA", for "the US disc" in messages
+        const char *release = "";  // "USA", for "the US disc" in messages (a region's code: the same in every language)
         const char *bootFile = ""; // "SLUS_213.73"
         const char *bootSha1 = ""; // lowercase hex
         double discGigabytes = 0;  // about how much space an install takes

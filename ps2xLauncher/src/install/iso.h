@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <functional>
 #include <string>
+#include <system_error>
 #include <vector>
 
 namespace ps2x::launcher
@@ -17,6 +18,10 @@ namespace ps2x::launcher
     // A path as UTF-8, for messages and the UI.
     std::string utf8(const fs::path &p);
     fs::path pathFromUtf8(const std::string &text);
+
+    // What the system says of an error, as UTF-8 (in the system's own
+    // language), for a message that says why.
+    std::string errorText(const std::error_code &ec);
 
     // SHA-1 of a file as lowercase hex; "" if it cannot be read.
     std::string sha1File(const fs::path &p);

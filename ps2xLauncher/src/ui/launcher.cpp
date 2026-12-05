@@ -20,6 +20,12 @@
 // colours, the picture, the widgets - is the setup's too (ui/look.h).
 // Keyboard, mouse and controller all work.
 //
+// Every sentence is in the player's language where there is a catalogue for
+// it (runtime/ps2_lang.h): tr() where it is drawn, so that the Settings'
+// Interface Language changes the window at once. The settings' lines, the
+// key bindings and the game's credits are kept in English and looked up as
+// they are drawn.
+//
 // Tests: <ENVIRONMENT>_LAUNCHER_OPEN=settings[:<n>]|update|credits opens a
 // panel at start (n: the settings page, from 0); <ENVIRONMENT>_LAUNCHER_GRAB=<prefix>
 // saves the window as <prefix>_0.png once it has settled;
@@ -35,6 +41,7 @@
 #include "install/install.h"
 #include "ui/link_icons.h" // generated: the footer links' icons, as outlines
 #include "runtime/ps2_input_bindings.h"
+#include "runtime/ps2_lang.h"
 #include "runtime/ps2_settings.h"
 #include "runtime/ps2_settings_menu.h"
 #include "runtime/ps2_settings_store.h"
@@ -60,8 +67,9 @@ namespace ps2x::launcher
     {
         using namespace look;
 
-        const char kSeparator[] = " \xC2\xB7 "; // " · ", between the parts of a line
-        const char kSystemPage[] = "System";    // the launcher's own page of settings
+        const char kSeparator[] = " \xC2\xB7 ";       // " · ", between the parts of a line
+        const char kSystemPage[] = TR_NOOP("System"); // the launcher's own page of settings, by its English name
+        const char kLanguageKey[] = "launcher.language"; // the settings' line for this window's own language
         const float kPanelSlide = 0.25f;        // seconds a panel takes to come in
 
         std::string joined(const std::vector<std::string> &parts)
@@ -90,6 +98,16 @@ namespace ps2x::launcher
                 at = comma + 1;
             }
             return words;
+        }
+
+        // A key as a cap or a sentence names it, in the player's language:
+        // "Space", "Numpad 3"; its word in the file where it has no name.
+        std::string keyShown(const std::string &word)
+        {
+            if (word.size() == 3 && word.compare(0, 2, "kp") == 0 && word[2] >= '0' && word[2] <= '9')
+                return trf("Numpad {1}", word.substr(2));
+            const char *name = ps2xInputWordName(word.c_str());
+            return *name ? tr(name) : word;
         }
 
 #if defined(PS2X_LAUNCHER_UPDATES)
@@ -172,6 +190,7 @@ namespace ps2x::launcher
             int page = 0, shownPage = -1;
             const Ps2xInputBinding *bindings = nullptr;
             size_t bindingCount = 0;
+            float keysColumn = 0;                // where a binding's keys begin in its row, in pixels from the row's left
             int capture = -1, captureFrames = 0; // a key binding being set
             bool captureAdds = false;            // the key is added to the binding's, not put in their place
             bool captureByMouse = false;         // it was begun with a click: the click's double is not the binding
@@ -234,15 +253,15 @@ namespace ps2x::launcher
                 ps2x::SettingRow show;
                 show.page = kSystemPage;
                 show.key = "launcher.show";
-                show.label = "Launcher at Start";
+                show.label = TR_NOOP("Launcher at Start");
 #if defined(_WIN32)
-                show.description = "Open this each time the game is started. Off, hold Shift while starting it to open "
-                                   "this anyway.";
+                show.description = TR_NOOP("Open this each time the game is started. Off, hold Shift while starting it to open "
+                                           "this anyway.");
 #else
-                show.description = "Open this each time the game is started. Off, start the game with --launcher to "
-                                   "open this anyway.";
+                show.description = TR_NOOP("Open this each time the game is started. Off, start the game with --launcher to "
+                                           "open this anyway.");
 #endif
-                show.choices = {{"on", "On"}, {"off", "Off"}};
+                show.choices = {{"on", TR_NOOP("On")}, {"off", TR_NOOP("Off")}};
                 rows.push_back(std::move(show));
 #if defined(PS2X_LAUNCHER_UPDATES)
                 // Not while another launcher updates the game (update/update.h).
@@ -251,24 +270,31 @@ namespace ps2x::launcher
                     ps2x::SettingRow updates;
                     updates.page = kSystemPage;
                     updates.key = "launcher.updates";
-                    updates.label = "Check for Updates";
-                    updates.description = "Ask GitHub for a newer release when this opens; Update, at the bottom, "
-                                          "installs it.";
-                    updates.choices = {{"on", "On"}, {"off", "Off"}};
+                    updates.label = TR_NOOP("Check for Updates");
+                    updates.description = TR_NOOP("Ask GitHub for a newer release when this opens; Update, at the bottom, "
+                                                  "installs it.");
+                    updates.choices = {{"on", TR_NOOP("On")}, {"off", TR_NOOP("Off")}};
                     rows.push_back(std::move(updates));
                 }
 #endif
             }
 
-            // The keys written to the file; the toast says `said`, or that it failed.
-            void save(const std::vector<std::pair<std::string, std::string>> &changes, const std::string &said = "Saved")
+            // The keys written to the file; the toast says `said` (that it is
+            // saved, if nothing else), or that it failed. This window's own
+            // language is changed at once, before the toast is worded.
+            void save(const std::vector<std::pair<std::string, std::string>> &changes, const std::string &said = {})
             {
                 for (const auto &[key, value] : changes)
                 {
                     values[key] = value;
                     ps2x::setSetting(key.c_str(), value.c_str());
+                    if (key == kLanguageKey)
+                        ps2x::setUiLanguage(value);
                 }
-                say(ps2x::saveSettings() ? said : std::string("Could not save ") + ps2x::settingsPath());
+                if (!ps2x::saveSettings())
+                    say(trf("Could not save {1}", ps2x::settingsPath()));
+                else
+                    say(said.empty() ? tr("Saved") : said);
             }
 
             // The choice a row is on; -1 for a value that is none of them (*other).
@@ -290,7 +316,7 @@ namespace ps2x::launcher
                     {
                         std::string other;
                         const int choice = current(row, &other);
-                        std::string text = choice >= 0 ? row.choices[static_cast<size_t>(choice)].text : other;
+                        std::string text = choice >= 0 ? tr(row.choices[static_cast<size_t>(choice)].text.c_str()) : other;
                         const size_t bracket = text.find(" (");
                         if (bracket != std::string::npos)
                             text.resize(bracket);
@@ -375,7 +401,8 @@ namespace ps2x::launcher
                 ImGui::EndDisabled();
                 float &a = animOf(ImGui::GetItemID());
                 approach(a, hot ? 1.0f : 0.0f, 16.0f);
-                const ImVec2 size = textSize(F.display, 34, "Play");
+                const char *play = tr("Play");
+                const ImVec2 size = textSize(F.display, 34, play);
                 const float textX = x + px(12) * a, textY = y + (height - size.y) / 2, middle = textY + size.y / 2;
                 entryBar(draw, x, middle, size.y, a);
                 const float r = px(9);
@@ -383,7 +410,7 @@ namespace ps2x::launcher
                 draw->AddTriangleFilled(ImVec2(centre.x - r * 0.55f, centre.y - r), ImVec2(centre.x - r * 0.55f, centre.y + r),
                                         ImVec2(centre.x + r, centre.y), mix(accent, accentBright, a));
                 draw->AddText(F.display, px(34), ImVec2(textX + px(28), textY),
-                              enabled ? mix(kText, IM_COL32(255, 255, 255, 255), a) : alpha(kText, 0.3f), "Play");
+                              enabled ? mix(kText, IM_COL32(255, 255, 255, 255), a) : alpha(kText, 0.3f), play);
                 return pressed && enabled;
             }
 
@@ -427,7 +454,7 @@ namespace ps2x::launcher
                     ImGui::SetKeyboardFocusHere();
                     refocus = Panel::None;
                 }
-                if (menuItem("##settings", "Settings", settingsSummary().c_str(), y, panel == Panel::Settings, true))
+                if (menuItem("##settings", tr("Settings"), settingsSummary().c_str(), y, panel == Panel::Settings, true))
                 {
                     if (panel != Panel::Settings)
                         openPanel(Panel::Settings);
@@ -435,7 +462,7 @@ namespace ps2x::launcher
                         panel = Panel::None;
                 }
                 y += px(62);
-                if (menuItem("##quit", "Quit", nullptr, y, false, !working()))
+                if (menuItem("##quit", tr("Quit"), nullptr, y, false, !working()))
                     result = kQuit;
                 return result;
             }
@@ -461,22 +488,23 @@ namespace ps2x::launcher
             {
                 ImDrawList *draw = ImGui::GetWindowDrawList();
                 const float y = H - px(52);
-                const std::string version = std::string("Version ") + game().version;
+                const std::string version = trf("Version {1}", game().version);
                 draw->AddText(F.regular, px(13), ImVec2(px(72), y), alpha(kDim, 0.8f), version.c_str());
                 float x = px(72) + textSize(F.regular, 13, version.c_str()).x + px(26), width = 0;
 #if defined(PS2X_LAUNCHER_UPDATES)
                 if (updateFound) // a newer release: its Update panel
                 {
                     draw->AddCircleFilled(ImVec2(x + px(3), y + textSize(F.semibold, 13, "U").y / 2), px(3.5f), accentBright);
-                    if (footerLink("##update", ("Update to " + check.release.label).c_str(), x + px(14), y, accentBright, true,
-                                   &width))
+                    if (footerLink("##update", trf("Update to {1}", check.release.label).c_str(), x + px(14), y, accentBright,
+                                   true, &width))
                         openPanel(Panel::Update);
                     x += width + px(14) + px(26);
                 }
 #endif
                 // Game Files: the setup, for the disc
                 const int result =
-                    footerLink("##gamefiles", "Game Files", x, y, alpha(kDim, 0.9f), !working(), &width) ? kOtherPage : kGoOn;
+                    footerLink("##gamefiles", tr("Game Files"), x, y, alpha(kDim, 0.9f), !working(), &width) ? kOtherPage
+                                                                                                               : kGoOn;
                 // Credits, where the game names any: whose work the port is built on
                 if (!game().credits.empty())
                 {
@@ -486,7 +514,7 @@ namespace ps2x::launcher
                         ImGui::SetKeyboardFocusHere();
                         refocus = Panel::None;
                     }
-                    if (footerLink("##credits", "Credits", x, y, alpha(kDim, 0.9f), !working(), &width))
+                    if (footerLink("##credits", tr("Credits"), x, y, alpha(kDim, 0.9f), !working(), &width))
                     {
                         if (panel != Panel::Credits)
                             openPanel(Panel::Credits);
@@ -553,22 +581,29 @@ namespace ps2x::launcher
 
             // Whose work the port is built on, as the game names it
             // (Game::credits), in two columns: a name, what it does here and
-            // its owner's line. The game's note is at the panel's foot.
+            // its owner's line. The game's note is at the panel's foot. The
+            // game's words, in the player's language where its catalogue
+            // has them.
             void creditsPanel(ImVec2 body, ImVec2 size)
             {
                 const std::vector<Credit> &credits = game().credits;
-                const char *note = game().creditsNote;
+                const char *note = tr(game().creditsNote);
                 float foot = 0;
                 if (*note)
                 {
-                    foot = px(64);
+                    // Two lines fit below the foot's rule; a note that takes
+                    // more, as one may in another language, has the rule
+                    // higher and the columns that much shorter.
+                    const float height = textSize(F.regular, 13, note, size.x).y;
+                    const float more = std::max(0.0f, height - px(36));
+                    foot = px(64) + more;
                     ImDrawList *draw = ImGui::GetWindowDrawList();
-                    const float y = body.y + size.y - px(44);
+                    const float y = body.y + size.y - px(44) - more;
                     draw->AddLine(ImVec2(body.x, y - px(16)), ImVec2(body.x + size.x, y - px(16)), kLine);
                     // from the foot's top; centred on it once it is longer than the two lines that fit below there
-                    const float height = textSize(F.regular, 13, note, size.x).y;
-                    draw->AddText(F.regular, px(13), ImVec2(body.x, std::min(y + px(4), y + (px(40) - height) / 2)), kDim,
-                                  note, nullptr, size.x);
+                    draw->AddText(F.regular, px(13),
+                                  ImVec2(body.x, more > 0 ? y : std::min(y + px(4), y + (px(40) - height) / 2)), kDim, note,
+                                  nullptr, size.x);
                 }
                 const int count = static_cast<int>(credits.size()), half = (count + 1) / 2;
                 const float gap = px(28), width = (size.x - gap) / 2;
@@ -581,11 +616,11 @@ namespace ps2x::launcher
                     for (int i = column ? half : 0; i < (column ? count : half); ++i)
                     {
                         const Credit &credit = credits[static_cast<size_t>(i)];
-                        para(F.semibold, 15, kText, credit.name);
+                        para(F.semibold, 15, kText, tr(credit.name));
                         if (*credit.role)
-                            para(F.regular, 13, kDim, credit.role);
+                            para(F.regular, 13, kDim, tr(credit.role));
                         if (*credit.owner)
-                            para(F.regular, 12, kFaint, credit.owner);
+                            para(F.regular, 12, kFaint, tr(credit.owner));
                         ImGui::Dummy(ImVec2(0, px(11)));
                     }
                     ImGui::PopStyleVar();
@@ -623,7 +658,8 @@ namespace ps2x::launcher
                 const float boxWidth = px(250); // the value's box, at the right
                 const ImVec2 at = ImGui::GetCursorScreenPos();
                 const float boxX = at.x + width - boxWidth - px(10), wordsWidth = boxX - at.x - px(34);
-                const ImVec2 words = textSize(F.regular, 13, row.description.c_str(), wordsWidth);
+                const char *description = tr(row.description.c_str());
+                const ImVec2 words = textSize(F.regular, 13, description, wordsWidth);
                 const float height = std::max(px(62), px(33) + words.y + px(13));
                 hit("##row", ImVec2(width, height));
                 const bool hot = hotItem();
@@ -642,14 +678,17 @@ namespace ps2x::launcher
                         direction = 1; // Enter, Space, a pad's confirm
                 }
                 draw->AddRectFilled(at, at + ImVec2(width, height), IM_COL32(255, 255, 255, static_cast<int>(10 * a)), px(10));
-                draw->AddText(F.semibold, px(15), ImVec2(at.x + px(14), at.y + px(11)), kText, row.label.c_str());
-                draw->AddText(F.regular, px(13), ImVec2(at.x + px(14), at.y + px(33)), kDim, row.description.c_str(), nullptr,
-                              wordsWidth);
-                // the value between two arrows
+                draw->AddText(F.semibold, px(15), ImVec2(at.x + px(14), at.y + px(11)), kText,
+                              fitLine(F.semibold, 15, tr(row.label.c_str()), wordsWidth + px(10)).c_str());
+                draw->AddText(F.regular, px(13), ImVec2(at.x + px(14), at.y + px(33)), kDim, description, nullptr, wordsWidth);
+                // the value between two arrows, cut short where it is too long for them
                 std::string other;
                 const int chosen = current(row, &other);
                 const std::string value =
-                    chosen >= 0 ? row.choices[static_cast<size_t>(chosen)].text : "Custom (" + other + ")";
+                    fitLine(F.medium, 15,
+                            chosen >= 0 ? std::string(tr(row.choices[static_cast<size_t>(chosen)].text.c_str()))
+                                        : trf("Custom ({1})", other),
+                            boxWidth - px(64));
                 const float middle = at.y + height / 2;
                 const ImVec2 box0(boxX, middle - px(17)), box1(boxX + boxWidth, middle + px(17));
                 draw->AddRectFilled(box0, box1, IM_COL32(255, 255, 255, static_cast<int>(12 + 10 * a)), px(9));
@@ -706,9 +745,17 @@ namespace ps2x::launcher
 
             void bindingRow(int i)
             {
-                const float kSideWidth = 64, kGap = 6; // Add and Reset at the row's end, and the gap before each
+                // Add and Reset at the row's end, as wide as the longer word
+                // needs, and the gap before each
+                // TRANSLATORS: A small button: one more key for a button of the pad. Also the setup's button
+                // that adds the path typed. Keep it short.
+                const char *add = tr("Add"), *reset = tr("Reset");
+                const float kSideWidth =
+                    std::max(64.0f, (std::max(textSize(F.semibold, 13, add).x, textSize(F.semibold, 13, reset).x) + px(16)) / s);
+                const float kGap = 6;
                 const Ps2xInputBinding &binding = bindings[i];
                 const std::string key = bindingKey(static_cast<size_t>(i));
+                const std::string name = fitLine(F.medium, 14, tr(binding.label), keysColumn - px(22));
                 ImGui::PushID(binding.key);
                 ImDrawList *draw = ImGui::GetWindowDrawList();
                 const float width = ImGui::GetContentRegionAvail().x - px(2 * (kSideWidth + kGap)), height = px(44);
@@ -722,25 +769,24 @@ namespace ps2x::launcher
                 draw->AddRectFilled(at, at + ImVec2(width, height), IM_COL32(255, 255, 255, static_cast<int>(9 * a)), px(9));
                 if (capture == i)
                     draw->AddRect(at, at + ImVec2(width, height), alpha(accentBright, 0.9f), px(9), 0, px(1.5f));
-                const ImVec2 nameSize = textSize(F.medium, 14, binding.label);
-                draw->AddText(F.medium, px(14), ImVec2(at.x + px(14), at.y + (height - nameSize.y) / 2), kText, binding.label);
+                const ImVec2 nameSize = textSize(F.medium, 14, name.c_str());
+                draw->AddText(F.medium, px(14), ImVec2(at.x + px(14), at.y + (height - nameSize.y) / 2), kText, name.c_str());
                 // the keys, as caps
-                float x = at.x + px(190);
+                float x = at.x + keysColumn;
                 const std::vector<std::string> words = keyWords(bindingValue(static_cast<size_t>(i)));
                 if (capture != i || captureAdds)
                     for (const std::string &word : words)
-                    {
-                        const char *name = ps2xInputWordName(word.c_str());
-                        x = keyCap(draw, x, at.y, height, *name ? name : word);
-                    }
+                        x = keyCap(draw, x, at.y, height, keyShown(word));
                 if (capture == i)
                 {
-                    const char *ask = "Press a key or a mouse button  \xC2\xB7  Esc cancels";
-                    const ImVec2 askSize = textSize(F.medium, 13, ask);
-                    draw->AddText(F.medium, px(13), ImVec2(x, at.y + (height - askSize.y) / 2), accentBright, ask);
+                    // (Add and Reset are not drawn meanwhile: the words may run on into their place.)
+                    const std::string ask = fitLine(F.medium, 13, tr("Press a key or a mouse button  \xC2\xB7  Esc cancels"),
+                                                    at.x + width + px(2 * (kSideWidth + kGap)) - px(8) - x);
+                    const ImVec2 askSize = textSize(F.medium, 13, ask.c_str());
+                    draw->AddText(F.medium, px(13), ImVec2(x, at.y + (height - askSize.y) / 2), accentBright, ask.c_str());
                 }
                 else if (words.empty())
-                    draw->AddText(F.regular, px(13), ImVec2(x, at.y + (height - nameSize.y) / 2), kFaint, "Not set");
+                    draw->AddText(F.regular, px(13), ImVec2(x, at.y + (height - nameSize.y) / 2), kFaint, tr("Not set"));
 
                 // at the row's end: Add, for one more key; Reset, when it is not as it was at first
                 const auto side = [&](const char *id, const char *text, bool enabled)
@@ -760,11 +806,12 @@ namespace ps2x::launcher
                     }
                     return sidePressed && enabled && cooldown == 0;
                 };
-                if (side("##add", "Add", capture < 0 && !words.empty()))
+                if (side("##add", add, capture < 0 && !words.empty()))
                     startCapture(i, true);
                 const std::string own = bindingDefault(static_cast<size_t>(i));
-                if (side("##reset", "Reset", capture < 0 && values.count(key) != 0 && keyWords(values.at(key)) != keyWords(own)))
-                    save({{key, own}}, std::string(binding.label) + " reset");
+                if (side("##reset", reset, capture < 0 && values.count(key) != 0 && keyWords(values.at(key)) != keyWords(own)))
+                    // TRANSLATORS: {1} is a button of the pad ("Cross reset"): its keys are again as they were at first.
+                    save({{key, own}}, trf("{1} reset", tr(binding.label)));
                 ImGui::PopID();
             }
 
@@ -791,7 +838,7 @@ namespace ps2x::launcher
                     std::string bound;
                     for (const std::string &each : words)
                         bound += (bound.empty() ? "" : ", ") + each;
-                    save({{bindingKey(i), bound}}, std::string(bindings[i].label) + ": " + ps2xInputWordName(word.c_str()));
+                    save({{bindingKey(i), bound}}, std::string(tr(bindings[i].label)) + ": " + keyShown(word));
                 }
                 if (key != 0 || stop)
                 {
@@ -825,7 +872,7 @@ namespace ps2x::launcher
                 float x = body.x;
                 for (int i = 0; i < pageCount; ++i)
                 {
-                    const char *name = pages[static_cast<size_t>(i)].c_str();
+                    const char *name = tr(pages[static_cast<size_t>(i)].c_str());
                     const ImVec2 nameSize = textSize(F.semibold, 14, name);
                     const ImVec2 at(x, body.y), tab(nameSize.x + px(32), px(36));
                     ImGui::SetCursorScreenPos(at);
@@ -849,7 +896,7 @@ namespace ps2x::launcher
                 shownPage = page;
                 ImGui::BeginChild("##settings", ImVec2(size.x, size.y - top), ImGuiChildFlags_NavFlattened,
                                   ImGuiWindowFlags_NoBackground);
-                const std::string &pageName = pages[static_cast<size_t>(page)];
+                const std::string &pageName = pages[static_cast<size_t>(page)]; // its English name: what the lines have
                 const bool controls = pageName == "Controls";
                 takeFocus();
                 std::vector<const ps2x::SettingRow *> list;
@@ -861,17 +908,23 @@ namespace ps2x::launcher
                 if (controls)
                 {
                     ImGui::Dummy(ImVec2(0, px(14)));
-                    label(F.semibold, 13, kDim, "KEYBOARD AND MOUSE");
+                    label(F.semibold, 13, kDim, tr("KEYBOARD AND MOUSE"));
                     para(F.regular, 13, kFaint,
-                         "Click a row, then press the key or mouse button for it; Add gives it one more. The keys stand "
-                         "for the PlayStation 2 pad's buttons, so the game's own button settings still apply. A "
-                         "controller needs no setting.");
+                         tr("Click a row, then press the key or mouse button for it; Add gives it one more. The keys stand "
+                            "for the PlayStation 2 pad's buttons, so the game's own button settings still apply. A "
+                            "controller needs no setting."));
                     ImGui::Dummy(ImVec2(0, px(6)));
+                    // The keys begin where the longest of the buttons' names
+                    // ends: further right in a language whose names are longer.
+                    keysColumn = px(190);
+                    for (size_t i = 0; i < bindingCount; ++i)
+                        keysColumn = std::max(keysColumn, textSize(F.medium, 14, tr(bindings[i].label)).x + px(32));
+                    keysColumn = std::min(keysColumn, px(280));
                     for (int i = 0; i < static_cast<int>(bindingCount); ++i)
                         bindingRow(i);
                 }
                 ImGui::Dummy(ImVec2(0, px(14)));
-                if (button("Restore Defaults", 0, ButtonKind::Quiet, capture < 0))
+                if (button(tr("Restore Defaults"), 0, ButtonKind::Quiet, capture < 0))
                 {
                     std::vector<std::pair<std::string, std::string>> defaults;
                     for (const ps2x::SettingRow *row : list)
@@ -879,7 +932,7 @@ namespace ps2x::launcher
                     if (controls)
                         for (size_t i = 0; i < bindingCount; ++i)
                             defaults.emplace_back(bindingKey(i), bindingDefault(i));
-                    save(defaults, "Defaults restored");
+                    save(defaults, tr("Defaults restored"));
                 }
                 ImGui::Dummy(ImVec2(0, px(8)));
                 ImGui::EndChild();
@@ -903,7 +956,7 @@ namespace ps2x::launcher
                 programDir = updateProgramDir();
                 std::string from;
                 if (updateCleanup(target, programDir, &from))
-                    say("Updated from " + from + " to " + g.version);
+                    say(trf("Updated from {1} to {2}", from, g.version));
                 if (updatesByOtherLauncher())
                 {
                     std::fprintf(stderr,
@@ -930,7 +983,9 @@ namespace ps2x::launcher
                 {
                     updateFound = true;
                     updateNotes = noteLines(check.release.notes);
-                    say(check.release.label + " is out: Update, at the bottom");
+                    // TRANSLATORS: {1} is a version ("0.2.0 alpha is out"); Update is the word at the foot of the
+                    // launcher that opens the Update panel.
+                    say(trf("{1} is out: Update, at the bottom", check.release.label));
                     if (tests.update)
                     {
                         openPanel(Panel::Update);
@@ -969,11 +1024,10 @@ namespace ps2x::launcher
                     ImGui::BeginChild("##updating", size, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground);
                     if (job->ok) // installed, but the new one could not be started
                     {
-                        label(F.semibold, 19, kText, "Installed");
+                        label(F.semibold, 19, kText, tr("Installed"));
                         ImGui::Dummy(ImVec2(0, px(6)));
                         para(F.regular, 14, kDim,
-                             ("Close the launcher and start " + target.program + " again to play " + release.label + ".")
-                                 .c_str());
+                             trf("Close the launcher and start {1} again to play {2}.", target.program, release.label).c_str());
                     }
                     else
                     {
@@ -984,19 +1038,20 @@ namespace ps2x::launcher
                         progress(total ? static_cast<float>(static_cast<double>(done) / static_cast<double>(total)) : 0.0f);
                         ImGui::Dummy(ImVec2(0, px(8)));
                         para(F.regular, 13, kDim,
-                             step == UpdateJob::kInstalling || step == UpdateJob::kUnpacking
-                                 ? (std::to_string(done) + " of " + std::to_string(total) + " files").c_str()
-                                 : step == UpdateJob::kChecking ? "Its SHA-256 against the one GitHub lists"
-                                                                : (sizeText(done) + " of " + sizeText(total)).c_str());
+                             (step == UpdateJob::kInstalling || step == UpdateJob::kUnpacking
+                                  ? trf("{1} of {2} files", done, total)
+                                  : step == UpdateJob::kChecking ? std::string(tr("Its SHA-256 against the one GitHub lists"))
+                                                                 : trf("{1} of {2}", sizeText(done), sizeText(total)))
+                                 .c_str());
                         ImGui::Dummy(ImVec2(0, px(14)));
                         if (step < UpdateJob::kInstalling)
                         {
                             takeFocus();
-                            if (button(job->cancel ? "Cancelling..." : "Cancel", 0, ButtonKind::Quiet, !job->cancel))
+                            if (button(job->cancel ? tr("Cancelling...") : tr("Cancel"), 0, ButtonKind::Quiet, !job->cancel))
                                 job->cancel = true;
                         }
                         else
-                            para(F.regular, 13, kFaint, "The launcher starts again when it is done.");
+                            para(F.regular, 13, kFaint, tr("The launcher starts again when it is done."));
                     }
                     ImGui::EndChild();
                     return;
@@ -1007,14 +1062,17 @@ namespace ps2x::launcher
                 draw->AddLine(ImVec2(body.x, y - px(16)), ImVec2(body.x + size.x, y - px(16)), kLine);
                 ImGui::SetCursorScreenPos(ImVec2(body.x, y));
                 takeFocus();
-                if (button("Install Update", 0, ButtonKind::Main))
+                if (button(tr("Install Update"), 0, ButtonKind::Main))
                     startUpdate();
                 ImGui::SameLine(0, px(10));
-                if (button("Release Page", 0))
+                if (button(tr("Release Page"), 0))
                     openInBrowser(release.page);
                 const float after = ImGui::GetItemRectMax().x + px(18);
-                draw->AddText(F.regular, px(13), ImVec2(after, y + px(4)), kDim,
-                              "Your game, saves and settings stay as they are. The launcher starts again when it is done.",
+                // beside the buttons, about their middle: two lines in English, more where the words are longer
+                const char *stays =
+                    tr("Your game, saves and settings stay as they are. The launcher starts again when it is done.");
+                const float staysHeight = textSize(F.regular, 13, stays, body.x + size.x - after).y;
+                draw->AddText(F.regular, px(13), ImVec2(after, std::min(y + px(4), y + (px(40) - staysHeight) / 2)), kDim, stays,
                               nullptr, body.x + size.x - after);
                 ImGui::SetCursorScreenPos(body);
                 ImGui::BeginChild("##update", ImVec2(size.x, size.y - px(64)), ImGuiChildFlags_NavFlattened,
@@ -1022,17 +1080,19 @@ namespace ps2x::launcher
                 label(F.semibold, 19, kText, (productName() + " " + release.label).c_str());
                 std::vector<std::string> about;
                 if (!release.date.empty())
-                    about.push_back("Released " + release.date);
+                    about.push_back(trf("Released {1}", release.date));
+                // TRANSLATORS: Of a release, after its date: how much there is to download ("31 MB download").
                 if (release.size)
-                    about.push_back(sizeText(release.size) + " download");
-                about.push_back(std::string("you have ") + game().version);
+                    about.push_back(trf("{1} download", sizeText(release.size)));
+                // TRANSLATORS: After that, the version the player has now ("you have 0.1.0 alpha").
+                about.push_back(trf("you have {1}", game().version));
                 para(F.regular, 13, kDim, joined(about).c_str());
                 if (job && !job->error.empty())
                 {
                     ImGui::Dummy(ImVec2(0, px(6)));
                     para(F.medium, 14, job->cancel ? kDim : kErr, job->error.c_str());
                     if (job->changed)
-                        para(F.regular, 13, kWarn, "Unzip the release from its page into this folder to finish.");
+                        para(F.regular, 13, kWarn, tr("Unzip the release from its page into this folder to finish."));
                 }
                 ImGui::Dummy(ImVec2(0, px(10)));
                 for (const NoteLine &note : updateNotes)
@@ -1085,12 +1145,13 @@ namespace ps2x::launcher
                 {
                     ImVec2 body, size;
                     const bool settings = panel == Panel::Settings, credits = panel == Panel::Credits;
-                    const std::string sub = settings ? std::string("Saved to ") + ps2x::settingsPath() +
-                                                           " as you change them; used at the next start."
-                                           : credits ? "The work this port is built on."
-                                                     : "A newer release of the port, from its GitHub page.";
-                    const bool close = panelFrame(settings ? "Settings" : credits ? "Credits" : "Update", sub.c_str(),
-                                                  panelIn(), true, &body, &size);
+                    const std::string sub =
+                        settings ? trf("Saved to {1} as you change them; used at the next start.", ps2x::settingsPath())
+                        : credits ? tr("The work this port is built on.")
+                                  : tr("A newer release of the port, from its GitHub page.");
+                    const bool close =
+                        panelFrame(settings ? tr("Settings") : credits ? tr("Credits") : trc("heading", "Update"), sub.c_str(),
+                                   panelIn(), true, &body, &size);
                     if (settings)
                         settingsPanel(body, size);
                     else if (credits)

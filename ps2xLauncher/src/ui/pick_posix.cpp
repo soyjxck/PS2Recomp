@@ -40,12 +40,16 @@ namespace ps2x::launcher
             return std::system((std::string("command -v ") + program + " >/dev/null 2>&1").c_str()) == 0;
         }
 
-        // The titles are ours, but keep them out of the shell's way all the same.
+        // The titles are ours, or a translation's, but keep them out of the
+        // shell's way all the same. An apostrophe, which a title in French
+        // is seldom without, stays as the typographic one.
         std::string plain(const char *text)
         {
             std::string out;
             for (const char *p = text; *p; ++p)
-                if (*p != '\'' && *p != '"' && *p != '\\' && *p != '`' && *p != '$')
+                if (*p == '\'')
+                    out += "\xE2\x80\x99";
+                else if (*p != '"' && *p != '\\' && *p != '`' && *p != '$')
                     out += *p;
             return out;
         }
