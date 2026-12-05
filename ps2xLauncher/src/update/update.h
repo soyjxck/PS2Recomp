@@ -99,6 +99,13 @@ namespace ps2x::launcher
     bool pickRelease(const std::string &json, const std::string &current, const std::string &assetSuffix, Release *out,
                      std::string *err);
 
+    // Another launcher installs and updates the game: it was started by
+    // RecompLauncher or Quiver Launcher, which set RECOMPLAUNCHER=1 for the
+    // games they start (and for the setup step they run). The check is then
+    // not made and the launcher has no line for it, so this updater never
+    // replaces files that launcher put there.
+    bool updatesByOtherLauncher();
+
     // This build's version as the check compares it (<PREFIX>_UPDATE_AS, else
     // the target's).
     std::string updateCurrentVersion(const UpdateTarget &target);

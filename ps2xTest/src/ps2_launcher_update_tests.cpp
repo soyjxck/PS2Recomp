@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -266,6 +267,31 @@ void register_ps2_launcher_update_tests()
                 t.IsTrue(isReleaseVersion(version), std::string(version) + " is a release's");
             for (const char *version : {"dev", "992d085-dirty", "a5a720c", "", "7", "v", "1."})
                 t.IsFalse(isReleaseVersion(version), std::string("'") + version + "' is not");
+        });
+
+        tc.Run("a game another launcher started leaves its updates to that launcher", [](TestCase &t)
+               {
+            // RECOMPLAUNCHER is put back as it was once the test is over.
+            const char *was = std::getenv("RECOMPLAUNCHER");
+            const std::string before = was ? was : "";
+            const auto set = [](const char *value)
+            {
+#ifdef _WIN32
+                _putenv_s("RECOMPLAUNCHER", value); // "" takes it away
+#else
+                if (*value)
+                    setenv("RECOMPLAUNCHER", value, 1);
+                else
+                    unsetenv("RECOMPLAUNCHER");
+#endif
+            };
+            set("");
+            t.IsFalse(updatesByOtherLauncher(), "started by nothing of the kind");
+            set("1");
+            t.IsTrue(updatesByOtherLauncher(), "RECOMPLAUNCHER=1, as RecompLauncher and Quiver Launcher set it");
+            set("0");
+            t.IsFalse(updatesByOtherLauncher(), "RECOMPLAUNCHER=0 is off");
+            set(before.c_str());
         });
 
         tc.Run("the newest release with this platform's zip, GitHub's link and a digest is picked", [](TestCase &t)

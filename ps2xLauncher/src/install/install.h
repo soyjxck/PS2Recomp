@@ -1,5 +1,5 @@
 // The installer's core, shared by the setup window (ui/setup.cpp) and the
-// command line (--install <disc>).
+// command line (--install <disc>, and --prepare for another launcher).
 //
 // What the player gives it: their own disc of the game (Game::serial), as an
 // .iso image or as a folder holding the disc's files. install/iso.h checks it
@@ -18,6 +18,7 @@
 #include <filesystem>
 #include <functional>
 #include <string>
+#include <vector>
 
 namespace ps2x::launcher
 {
@@ -70,4 +71,21 @@ namespace ps2x::launcher
 
     // --install <disc>: identify, install, report on stdout.
     int installCli(const fs::path &base, const fs::path &source);
+
+    // --prepare [--game=<disc>]: the setup for a launcher that runs it with
+    // no window (RecompLauncher's and Quiver Launcher's "prepare" step, a
+    // port's recomplauncher.json). `arguments` are those after --prepare:
+    // the disc, an .iso or the folder holding its files, comes as
+    // --game=<path>, and anything else is left out with a word on stderr. A
+    // game that is installed already is left alone, so a run with nothing to
+    // do ends at once ("progress 1.000 Already installed"), with a disc or
+    // without one. It says, a line at a time and each written out at once:
+    //   progress <0 to 1> <what it is doing>
+    //   wrong-input game <why>     the disc given is not the game's
+    // and returns 0 once the game is installed and ready to play, else 1
+    // with the reason on the last line. prepareCli says them on stdout;
+    // prepare hands each line to `say`.
+    int prepare(const fs::path &base, const std::vector<std::string> &arguments,
+                const std::function<void(const std::string &)> &say);
+    int prepareCli(const fs::path &base, const std::vector<std::string> &arguments);
 }

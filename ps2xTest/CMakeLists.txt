@@ -48,7 +48,22 @@ add_library(ps2_test_lib STATIC
     ${CMAKE_SOURCE_DIR}/ps2xLauncher/src/update/zip.cpp
     ${CMAKE_SOURCE_DIR}/ps2xLauncher/src/update/inflate.cpp
     ${CMAKE_SOURCE_DIR}/ps2xLauncher/src/update/sha256.cpp
+    # And its installer: the disc's check and the install with no window
+    # (--prepare), on a made-up disc. The test describes the game they ask
+    # for, in the place of the launcher's own src/app.cpp.
+    src/ps2_launcher_install_tests.cpp
+    ${CMAKE_SOURCE_DIR}/ps2xLauncher/src/install/install.cpp
+    ${CMAKE_SOURCE_DIR}/ps2xLauncher/src/install/iso.cpp
+    ${CMAKE_SOURCE_DIR}/ps2xLauncher/src/install/sha1.cpp
 )
+if(MSVC)
+    # getenv as the launcher's own target has it for these three.
+    set_source_files_properties(
+        ${CMAKE_SOURCE_DIR}/ps2xLauncher/src/install/install.cpp
+        ${CMAKE_SOURCE_DIR}/ps2xLauncher/src/install/iso.cpp
+        ${CMAKE_SOURCE_DIR}/ps2xLauncher/src/install/sha1.cpp
+        PROPERTIES COMPILE_DEFINITIONS _CRT_SECURE_NO_WARNINGS)
+endif()
 
 target_include_directories(ps2_test_lib PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/include
@@ -57,6 +72,7 @@ target_include_directories(ps2_test_lib PRIVATE
     ${CMAKE_SOURCE_DIR}/ps2xRuntime/include
     ${CMAKE_SOURCE_DIR}/ps2xRuntime/src/lib
     ${CMAKE_SOURCE_DIR}/ps2xLauncher/src
+    ${CMAKE_SOURCE_DIR}/ps2xLauncher/include
 )
 
 target_link_libraries(ps2_test_lib PRIVATE

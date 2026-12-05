@@ -245,7 +245,8 @@ namespace ps2x::launcher
                 show.choices = {{"on", "On"}, {"off", "Off"}};
                 rows.push_back(std::move(show));
 #if defined(PS2X_LAUNCHER_UPDATES)
-                if (updatesSupported() && *game().repository)
+                // Not while another launcher updates the game (update/update.h).
+                if (updatesSupported() && *game().repository && !updatesByOtherLauncher())
                 {
                     ps2x::SettingRow updates;
                     updates.page = kSystemPage;
@@ -903,6 +904,12 @@ namespace ps2x::launcher
                 std::string from;
                 if (updateCleanup(target, programDir, &from))
                     say("Updated from " + from + " to " + g.version);
+                if (updatesByOtherLauncher())
+                {
+                    std::fprintf(stderr,
+                                 "[update] RECOMPLAUNCHER is set: that launcher updates the game, no check here\n");
+                    return;
+                }
                 // A build from an untagged tree has no release to be older than, and asks for none.
                 if (ps2x::settingOn(environmentName("UPDATE_CHECK").c_str(), "launcher.updates", true) &&
                     isReleaseVersion(updateCurrentVersion(target)))

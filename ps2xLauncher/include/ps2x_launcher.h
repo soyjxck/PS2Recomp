@@ -30,6 +30,12 @@
 //   program --install <disc>     the same install from the command line
 //                                (<disc>: the .iso, or the folder holding the
 //                                disc's files)
+//   program --prepare [--game=<disc>]
+//                                the same install for a launcher that runs it
+//                                with no window (RecompLauncher, Quiver
+//                                Launcher): "progress <0 to 1> <step>" lines
+//                                on stdout, and nothing done where the game
+//                                is installed already
 //   program <guest executable>   the runtime on that file, as it is: what the
 //                                test and recording scripts of a source tree do
 //
@@ -118,7 +124,9 @@ namespace ps2x::launcher
 
         // Where the port's releases are, on GitHub: "owner/repository". The
         // launcher looks there for a newer one and installs it in place
-        // (Windows). "" for a port that has none.
+        // (Windows). "" for a port that has none. Not looked at while
+        // RECOMPLAUNCHER is set in the environment: the launcher that set it
+        // brings the port's releases itself.
         const char *repository = "";
 
         // The settings file the port ships, as its text. It is written where

@@ -12,6 +12,9 @@ program --play               the installed game at once, without the launcher
 program --launcher           the launcher, whatever the settings say
 program --setup              the setup, even when the game is installed
 program --install <disc>     the same install from the command line
+program --prepare [--game=<disc>]
+                             the same install for another launcher: no
+                             window, its progress as lines
 program <guest executable>   the runtime on that file, as it is
 ```
 
@@ -59,6 +62,30 @@ installs from the command line and starts the game at once. The look
 game's accent colour, and widgets that the mouse, the keyboard and a
 controller all reach.
 
+## Under another launcher
+
+RecompLauncher and Quiver Launcher install, set up, update and start a port
+from a `recomplauncher.json` in its release (the game's own file: this
+library has none). What the program does for them:
+
+- `program --prepare --game=<disc>` is the setup with no window
+  (`src/install/install.h`, `prepare`), for the manifest's `prepare` step.
+  The disc is the `.iso` or the folder, checked as the setup checks it. On
+  stdout, a line at a time and each written out at once:
+  `progress <0 to 1> <what it is doing>` as it goes, and
+  `wrong-input game <why>` for a disc that is not the game's. It returns 0
+  once the game is installed, else 1 with the reason on the last line. A game
+  that is installed already is left alone, with a disc or without one
+  (`progress 1.000 Already installed`), so the step can run again after each
+  update.
+- A player who has no `settings.ini` when `--prepare` runs gets the port's
+  with `[launcher] show = off`: Play in the other launcher then starts the
+  game at once, and Launcher at Start, on this launcher's System page, turns
+  this one back on. Settings that are there are left as they are.
+- While `RECOMPLAUNCHER` is set in the environment (and is not `0`), as both
+  set it for what they start, the launcher asks GitHub for nothing and has no
+  Check for Updates line: the other launcher brings the releases.
+
 ## What a game gives
 
 `include/ps2x_launcher.h` has the description, `ps2x::launcher::Game`: the
@@ -103,6 +130,7 @@ the game, and rebuild them all.
 | `[launcher] show` | `<PREFIX>_LAUNCHER` | `off` starts the game at once. Shift held while starting (Windows) or `--launcher` opens the launcher anyway. |
 | `[launcher] updates` | `<PREFIX>_UPDATE_CHECK` | `off`: GitHub is not asked for a newer release. |
 | | `<PREFIX>_INSTALL_BASE` | Where the game is installed, in place of the program's folder. |
+| | `RECOMPLAUNCHER` | Set, and not `0`: another launcher updates the port, and GitHub is not asked whatever `[launcher] updates` says. |
 
 ## Tests' switches
 

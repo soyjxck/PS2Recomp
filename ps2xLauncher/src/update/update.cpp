@@ -551,6 +551,12 @@ namespace ps2x::launcher
 #endif
     }
 
+    bool updatesByOtherLauncher()
+    {
+        const char *set = std::getenv("RECOMPLAUNCHER");
+        return set && *set && std::strcmp(set, "0") != 0;
+    }
+
     // ---- the release list ----
 
     bool versionNewer(const std::string &a, const std::string &b)

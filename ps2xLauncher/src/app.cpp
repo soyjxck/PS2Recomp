@@ -9,6 +9,7 @@
 #include "ui/ui.h"
 #include "runtime/ps2_settings.h"
 #include "runtime/ps2_settings_menu.h"
+#include "runtime/ps2_settings_store.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -260,8 +261,10 @@ namespace ps2x::launcher
                         "       %s --launcher           open the launcher\n"
                         "       %s --setup              open the setup\n"
                         "       %s --install <disc>     install from an .iso or the folder holding the disc's files\n"
+                        "       %s --prepare [--game=<disc>]   the same install for another launcher: no window,\n"
+                        "       %*s                      its progress as lines\n"
                         "       %s <guest executable>   run the runtime on that file\n",
-                        program, pad, "", program, program, program, program, program);
+                        program, pad, "", program, program, program, program, program, pad, "", program);
             return 1;
         }
 
@@ -277,6 +280,35 @@ namespace ps2x::launcher
                 std::fwrite(game().defaultSettings, 1, std::strlen(game().defaultSettings), out);
                 std::fclose(out);
             }
+        }
+
+        // --prepare: the setup's work for a launcher that runs it with no
+        // window (install/install.h, prepare). A player with no settings yet
+        // gets the port's, with the game started at once ([launcher] show =
+        // off): the launcher that ran this is the one they use, and Launcher
+        // at Start, on this launcher's own System page, turns it back on.
+        // Settings a player already has are left as they are.
+        int prepareForLauncher(const fs::path &base, const std::vector<std::string> &arguments)
+        {
+            std::error_code ec;
+            fs::create_directories(base, ec);
+            fs::current_path(base, ec);
+            if (ec)
+            {
+                std::printf("cannot enter %s: %s\n", utf8(base).c_str(), ec.message().c_str());
+                return 1;
+            }
+            const char *named = std::getenv("PS2X_SETTINGS");
+            if (!(named && *named) && *game().defaultSettings && !fs::exists("settings.ini", ec))
+            {
+                const std::string text = ps2x::settingsFileWith(game().defaultSettings, {{"launcher.show", "off"}});
+                if (FILE *out = std::fopen("settings.ini", "wb"))
+                {
+                    std::fwrite(text.data(), 1, text.size(), out);
+                    std::fclose(out);
+                }
+            }
+            return prepareCli(base, arguments);
         }
 
         // Is the launcher to open at this start: [launcher] show is not off
@@ -335,6 +367,8 @@ namespace ps2x::launcher
             return usage();
         if (first == "--install")
             return args.size() == 2 ? installCli(base, pathFromUtf8(args[1])) : usage();
+        if (first == "--prepare")
+            return prepareForLauncher(base, std::vector<std::string>(args.begin() + 1, args.end()));
         const bool ours = first == "--play" || first == "--launcher" || first == "--setup";
         if (ours && args.size() != 1)
             return usage();

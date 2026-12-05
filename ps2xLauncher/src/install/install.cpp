@@ -5,6 +5,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <exception>
 #include <system_error>
 #include <vector>
 
@@ -45,6 +46,32 @@ namespace ps2x::launcher
                 return false;
             }
             return true;
+        }
+
+        // A message on one line, for a launcher that reads lines: runs of
+        // spaces and line ends become one space, and what is past `most`
+        // bytes is left off (never the middle of a character).
+        std::string oneLine(const std::string &text, size_t most)
+        {
+            std::string line;
+            for (const char c : text)
+            {
+                const unsigned char byte = static_cast<unsigned char>(c);
+                const bool space = byte <= 0x20 || byte == 0x7F;
+                if (space && (line.empty() || line.back() == ' '))
+                    continue;
+                line += space ? ' ' : c;
+            }
+            while (!line.empty() && line.back() == ' ')
+                line.pop_back();
+            if (line.size() > most)
+            {
+                size_t end = most;
+                while (end > 0 && (static_cast<unsigned char>(line[end]) & 0xC0) == 0x80)
+                    --end;
+                line.resize(end);
+            }
+            return line;
         }
     }
 
@@ -240,5 +267,108 @@ namespace ps2x::launcher
         }
         std::printf("installed\n");
         return 0;
+    }
+
+    int prepare(const fs::path &base, const std::vector<std::string> &arguments,
+                const std::function<void(const std::string &)> &say)
+    {
+        const auto progressLine = [&](double fraction, const std::string &what)
+        {
+            char number[16];
+            std::snprintf(number, sizeof(number), "%.3f", fraction < 0 ? 0.0 : fraction > 1 ? 1.0 : fraction);
+            say(std::string("progress ") + number + " " + oneLine(what, 200));
+        };
+        const auto failed = [&](const std::string &why)
+        {
+            say(oneLine(why, 600));
+            return 1;
+        };
+        progressLine(0, "Checking your files");
+
+        // The disc, by the name of the argument it comes in.
+        const std::string named = "--game=";
+        fs::path disc;
+        for (const std::string &argument : arguments)
+        {
+            if (argument.compare(0, named.size(), named) == 0 && argument.size() > named.size())
+                disc = pathFromUtf8(argument.substr(named.size()));
+            else
+                std::fprintf(stderr, "--prepare: %s is not an argument it takes; left out\n", argument.c_str());
+        }
+
+        try
+        {
+            const bool have = installed(base).ready();
+            Source source;
+            if (!disc.empty())
+            {
+                std::string err;
+                if (!identify(disc, &source, &err))
+                {
+                    say("wrong-input game " + oneLine(err, 300));
+                    return failed(utf8(disc.filename().empty() ? disc : disc.filename()) + ": " + err);
+                }
+                if (have) // what is installed already stays as it is
+                {
+                    std::fprintf(stderr, "--prepare: %s: %s is installed already\n", utf8(disc).c_str(), game().name);
+                    source = Source();
+                }
+            }
+            if (!source.set())
+            {
+                if (!have)
+                    return failed(std::string("The game is not installed yet: choose your ") + game().name +
+                                  " disc (an .iso, or the folder holding the disc's files).");
+                progressLine(1, "Already installed");
+                return 0;
+            }
+
+            const uint64_t space = freeBytes(base);
+            if (space != 0 && source.bytes > space)
+            {
+                char text[160];
+                std::snprintf(text, sizeof(text),
+                              "Not enough free space: the install needs %.1f GB and the drive has %.1f GB.",
+                              static_cast<double>(source.bytes) / 1073741824.0, static_cast<double>(space) / 1073741824.0);
+                return failed(text);
+            }
+            // A line each time the step changes or it gets half a percent further.
+            double shown = -1;
+            std::string step, err;
+            const bool ok = install(
+                base, source,
+                [&](uint64_t done, uint64_t total, const std::string &what)
+                {
+                    const double fraction = total != 0 ? static_cast<double>(done) / static_cast<double>(total) : 1.0;
+                    if (what != step || fraction - shown >= 0.005)
+                    {
+                        step = what;
+                        shown = fraction;
+                        progressLine(fraction, what);
+                    }
+                    return true;
+                },
+                &err);
+            if (!ok)
+                return failed("The install failed: " + err);
+            if (!installed(base).ready())
+                return failed("The install finished, but the game is not ready to play.");
+        }
+        catch (const std::exception &thrown)
+        {
+            return failed(std::string("The install failed: ") + thrown.what());
+        }
+        progressLine(1, "Installed");
+        return 0;
+    }
+
+    int prepareCli(const fs::path &base, const std::vector<std::string> &arguments)
+    {
+        // Every line at once: a launcher reads them through a pipe.
+        return prepare(base, arguments, [](const std::string &line)
+                       {
+                           std::printf("%s\n", line.c_str());
+                           std::fflush(stdout);
+                       });
     }
 }
