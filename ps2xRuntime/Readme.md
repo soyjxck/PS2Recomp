@@ -227,6 +227,7 @@ given:
 | `<NAME>_SHOWN=n` | how many mismatches of a function are printed with what differed (4); the rest are only counted |
 | `<NAME>_RECORD=<folder>` (with `_RECORD_ADDR`, `_RECORD_CALLS`, `_RECORD_EVERY`, `_RECORD_FROM`, `_RECORD_BURSTS`) | saves calls and what the original made of them, for tests of a body that run without the game |
 | `<NAME>_IDENTITY=addr,addr` (with `_IDENTITY_EVERY=n`, `_IDENTITY_PLANT=register\|memory\|cycles\|end`) | a stand-in body for each of these functions, which runs the generated function itself the way a body runs guest code; checked over all of main memory (every nth call), it tests the harness; a plant changes one thing after it, which the check has to find every time |
+| `<NAME>_ON=addr,addr` | with `check`, these bodies run as with `on`, not checked: a proven body that is the only way to another one (a function the original reaches past the table, which the body reaches by `Machine::jump`), so that the other is entered through the table and checked |
 | `<NAME>_TIME_EVERY=n` | with `on`, one call in n (a power of two; 16) is timed, and the time a call printed is their mean: the bodies' own path reads no clock on the others; 1 times every call (`check` and `time` always do) |
 | `<NAME>_REPORT=<seconds>` | how often the counts and times are printed |
 

@@ -10,7 +10,7 @@
 //
 // and <NAME>_SKIP, _CHECK_EVERY, _DEEP, _YIELD, _SHOWN, _RECORD (with _RECORD_ADDR,
 // _RECORD_CALLS, _RECORD_EVERY, _RECORD_FROM, _RECORD_BURSTS), _IDENTITY (with
-// _IDENTITY_EVERY, _IDENTITY_PLANT), _TIME_EVERY and _REPORT, each explained where
+// _IDENTITY_EVERY, _IDENTITY_PLANT), _ON, _TIME_EVERY and _REPORT, each explained where
 // it is read. The game's documents say what the lines printed mean.
 //
 // Functions that call functions. Registered functions may call one another:
@@ -89,6 +89,7 @@ namespace
         bool bodyOn = false;  // the body is used (it has one, and is not skipped)
         bool recorded = false;
         bool wholeMemory = false; // checked over all of main memory (a stand-in: it has no footprint)
+        bool runsOn = false;      // in `check`, the body runs as with `on` and is not checked (<NAME>_ON)
         uint64_t calls = 0;
         uint64_t declined = 0;     // the body said no: the original ran
         uint64_t left = 0;         // the body left at a checkpoint that was due
@@ -1420,7 +1421,7 @@ namespace
             recordCall(slot, rdram, ctx, runtime);
             return;
         }
-        if (slot.bodyOn && g_mode == Mode::On)
+        if (slot.bodyOn && (g_mode == Mode::On || slot.runsOn))
         {
             Host host;
             host.runtime = runtime;
@@ -1652,7 +1653,9 @@ namespace
                              static_cast<double>(slot.originalTicks) * nsPerTick / static_cast<double>(slot.originalTimed));
             else if (slot.originalRuns != 0u)
                 std::fprintf(stderr, " | original %llu calls, none timed", static_cast<unsigned long long>(slot.originalRuns));
-            if (g_mode == Mode::Check && slot.bodyOn)
+            if (g_mode == Mode::Check && slot.runsOn)
+                std::fprintf(stderr, " | run as with on, not checked");
+            else if (g_mode == Mode::Check && slot.bodyOn)
                 std::fprintf(stderr, " | checked %llu, where the original left %llu (not comparable %llu), leave tests %llu (dropped %llu), deep %llu, MISMATCHES %llu",
                              static_cast<unsigned long long>(slot.checked), static_cast<unsigned long long>(slot.leftChecked),
                              static_cast<unsigned long long>(slot.unchecked), static_cast<unsigned long long>(slot.leaveTests),
@@ -1780,6 +1783,14 @@ void ps2x::native::install(PS2Runtime &runtime, const char *environment, const c
     }
 
     const std::vector<uint32_t> skipped = addressesOf("_SKIP");
+    // <NAME>_ON=<addr>[,<addr>...]: with `check`, these functions' bodies run
+    // as they do with `on`, for real and not checked. For a body that is the
+    // only way to another one: a function the original reaches past the table
+    // (a jump the recompiler made a direct call), which a body reaches by
+    // Machine::jump(). With the caller's body running, the callee is entered
+    // through the table, and checked in its own right. The caller's body has
+    // to have been proven first, by a check without this.
+    const std::vector<uint32_t> runOn = addressesOf("_ON");
     std::vector<Function> functions = registered();
     // Stand-ins, and functions to record that have no body yet.
     for (const uint32_t address : addressesOf("_IDENTITY"))
@@ -1838,6 +1849,8 @@ void ps2x::native::install(PS2Runtime &runtime, const char *environment, const c
                       std::find(skipped.begin(), skipped.end(), function.address) == skipped.end();
         slot.recorded = !g_recordFolder.empty();
         slot.wholeMemory = function.body == &standIn;
+        slot.runsOn = slot.bodyOn && g_mode == Mode::Check &&
+                      std::find(runOn.begin(), runOn.end(), function.address) != runOn.end();
         // A body that runs, with nothing to record, takes the short path.
         const bool lean = slot.bodyOn && g_mode == Mode::On && !slot.recorded;
         runtime.registerFunction(function.address, (lean ? kOnEntries : kEntries)[g_slotCount]);
