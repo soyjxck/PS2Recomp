@@ -273,7 +273,25 @@ namespace GsWorker
     bool mayRaiseInterrupt(const uint8_t *data, uint32_t sizeBytes)
     {
         // An A+D entry is a data doubleword followed by the register address.
-        for (uint32_t offset = 8u; offset + 8u <= sizeBytes; offset += 8u)
+        uint32_t offset = 8u;
+        // A display list is megabytes, every frame: eight doublewords at a
+        // time while there are that many. (0x60 and 0x61 are the two values
+        // that are 0x61 with their lowest bit set.)
+        const __m128i lowest = _mm_set1_epi64x(1);
+        const __m128i finish = _mm_set1_epi64x(0x61);
+        for (; sizeBytes >= 64u && offset <= sizeBytes - 64u; offset += 64u)
+        {
+            const __m128i a = _mm_loadu_si128(reinterpret_cast<const __m128i *>(data + offset));
+            const __m128i b = _mm_loadu_si128(reinterpret_cast<const __m128i *>(data + offset + 16u));
+            const __m128i c = _mm_loadu_si128(reinterpret_cast<const __m128i *>(data + offset + 32u));
+            const __m128i d = _mm_loadu_si128(reinterpret_cast<const __m128i *>(data + offset + 48u));
+            const __m128i found = _mm_or_si128(
+                _mm_or_si128(_mm_cmpeq_epi64(_mm_or_si128(a, lowest), finish), _mm_cmpeq_epi64(_mm_or_si128(b, lowest), finish)),
+                _mm_or_si128(_mm_cmpeq_epi64(_mm_or_si128(c, lowest), finish), _mm_cmpeq_epi64(_mm_or_si128(d, lowest), finish)));
+            if (_mm_movemask_epi8(found) != 0)
+                return true;
+        }
+        for (; offset + 8u <= sizeBytes; offset += 8u)
         {
             uint64_t address;
             std::memcpy(&address, data + offset, sizeof(address));
