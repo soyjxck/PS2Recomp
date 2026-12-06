@@ -87,8 +87,8 @@ namespace
             s_completedDmacCauses.fetch_sub(count);
     }
 
-    // What writeIORegister found in the VIF1 list it gathered last, for
-    // processPendingTransfers to tell the VU1 worker (PendingTransfer, in
+    // What writeIORegister found in the VIF1 or GIF list it gathered last,
+    // for processPendingTransfers to tell the VU1 worker (PendingTransfer, in
     // ps2_memory.h, has no room for it). The list is named by its buffer,
     // and the note is forgotten as soon as the buffer leaves the pending
     // transfer that holds it (given to the worker, kept for the next chain,
@@ -403,6 +403,8 @@ PS2Memory::~PS2Memory()
 {
     forgetCompletedDmacCauses(m_completedDmacCauses.size());
     for (const PendingTransfer &transfer : m_pendingVif1Transfers)
+        forgetScannedList(transfer.chainData);
+    for (const PendingTransfer &transfer : m_pendingGifTransfers)
         forgetScannedList(transfer.chainData);
 
     if (m_rdram)
@@ -1568,18 +1570,29 @@ bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
                     const size_t kMaxChainBytes = size_t{256} << 20;
                     std::vector<uint8_t> chainBuf = takeChainBuffer();
 
-                    // A VIF1 list that goes to the VU1 worker is looked
-                    // through for SIGNAL and FINISH here, each piece as soon
-                    // as it is in, while it is in the cache: afterwards it
-                    // is megabytes to read from memory again. What is looked
-                    // at is what GsWorker::mayRaiseInterrupt looks at in the
-                    // whole list (every doubleword but the first).
-                    const bool lookForInterrupts = channelBase == 0x10009000u && Vu1Worker::defers();
+                    // A VIF1 or GIF list that goes to the VU1 worker is
+                    // looked through for SIGNAL and FINISH here, each piece
+                    // as soon as it is in, while it is in the cache:
+                    // afterwards it is megabytes to read from memory again.
+                    // What is looked at is what GsWorker::mayRaiseInterrupt
+                    // (VIF1: every doubleword but the first) and
+                    // GsWorker::raisesInterrupt (GIF: its walk of the GIFtags)
+                    // look at in the whole list.
+                    const bool isGifChain = channelBase == 0x1000A000u;
+                    const bool lookForInterrupts = (channelBase == 0x10009000u || isGifChain) && Vu1Worker::defers();
                     size_t lookedTo = 8u;
                     bool mayRaiseInterrupt = false;
+                    GsWorker::InterruptWalk gifWalk;
                     auto lookThrough = [&]()
                     {
-                        if (!lookForInterrupts || mayRaiseInterrupt || chainBuf.size() < lookedTo + 8u)
+                        if (!lookForInterrupts)
+                            return;
+                        if (isGifChain)
+                        {
+                            gifWalk.walk(chainBuf.data(), static_cast<uint32_t>(chainBuf.size()), false);
+                            return;
+                        }
+                        if (mayRaiseInterrupt || chainBuf.size() < lookedTo + 8u)
                             return;
                         const size_t upTo = chainBuf.size() & ~size_t{7};
                         mayRaiseInterrupt = GsWorker::mayRaiseInterrupt(chainBuf.data() + lookedTo - 8u,
@@ -1793,6 +1806,11 @@ bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
                         chainBuf = {};
                         if (channelBase == 0x1000A000)
                         {
+                            if (lookForInterrupts)
+                            {
+                                gifWalk.walk(pt.chainData.data(), static_cast<uint32_t>(pt.chainData.size()), true);
+                                noteScannedList(pt.chainData, gifWalk.found);
+                            }
                             m_pendingGifTransfers.push_back(std::move(pt));
                         }
                         else if (channelBase == 0x10009000u)
@@ -1968,8 +1986,13 @@ void PS2Memory::processPendingTransfers()
             m_seenGifCopy = true;
             m_gifCopyCount.fetch_add(1, std::memory_order_relaxed);
             // What submitGifPacket would queue for the VU1 worker goes
-            // there as the buffer it was gathered in, not as a copy of it.
-            if (p.chainData.size() >= 16u && Vu1Worker::defers())
+            // there as the buffer it was gathered in, not as a copy of it,
+            // with what was found in it as it was gathered if it was looked
+            // through then.
+            bool raisesInterrupt = false;
+            if (p.chainData.size() >= 16u && Vu1Worker::defers() && takeScannedList(p.chainData, raisesInterrupt))
+                Vu1Worker::postPath3(std::move(p.chainData), raisesInterrupt);
+            else if (p.chainData.size() >= 16u && Vu1Worker::defers())
                 Vu1Worker::postPath3(std::move(p.chainData));
             else
                 submitGifPacket(GifPathId::Path3, p.chainData.data(), static_cast<uint32_t>(p.chainData.size()), false);

@@ -221,14 +221,20 @@ namespace GsWorker
 
     bool raisesInterrupt(const uint8_t *data, uint32_t sizeBytes)
     {
+        InterruptWalk walk;
+        walk.walk(data, sizeBytes, true);
+        return walk.found;
+    }
+
+    void InterruptWalk::walk(const uint8_t *data, uint32_t sizeBytes, bool whole)
+    {
         const uint32_t qwords = sizeBytes / 16u;
-        uint32_t q = 0;
-        while (q < qwords)
+        uint32_t q = qword;
+        while (!found && q < qwords)
         {
             uint64_t tagLo, tagHi;
             std::memcpy(&tagLo, data + q * 16u, sizeof(tagLo));
             std::memcpy(&tagHi, data + q * 16u + 8u, sizeof(tagHi));
-            ++q;
             const uint32_t nloop = static_cast<uint32_t>(tagLo & 0x7FFFu);
             const uint32_t flg = static_cast<uint32_t>((tagLo >> 58) & 0x3u);
             uint32_t nreg = static_cast<uint32_t>((tagLo >> 60) & 0xFu);
@@ -236,12 +242,12 @@ namespace GsWorker
                 nreg = 16u;
             if (flg == 1u)
             {
-                q += (nloop * nreg + 1u) / 2u;
+                q += 1u + (nloop * nreg + 1u) / 2u;
                 continue;
             }
             if (flg >= 2u)
             {
-                q += nloop;
+                q += 1u + nloop;
                 continue;
             }
             // PACKED: only A+D entries can address FINISH (0x61) or SIGNAL (0x60).
@@ -251,10 +257,15 @@ namespace GsWorker
                     addressAndData |= 1u << r;
             if (addressAndData == 0u)
             {
-                q += nloop * nreg;
+                q += 1u + nloop * nreg;
                 continue;
             }
-            for (uint32_t loop = 0; loop < nloop && q < qwords; ++loop)
+            // (The entries are looked at once all of them are in, or the
+            // packet is whole: then where it ends cuts them short.)
+            if (!whole && static_cast<uint64_t>(q) + 1u + static_cast<uint64_t>(nloop) * nreg > qwords)
+                break;
+            ++q;
+            for (uint32_t loop = 0; loop < nloop && q < qwords && !found; ++loop)
             {
                 for (uint32_t r = 0; r < nreg && q < qwords; ++r, ++q)
                 {
@@ -262,12 +273,15 @@ namespace GsWorker
                     {
                         const uint8_t address = data[q * 16u + 8u];
                         if (address == 0x60u || address == 0x61u)
-                            return true;
+                        {
+                            found = true;
+                            break;
+                        }
                     }
                 }
             }
         }
-        return false;
+        qword = q;
     }
 
     bool mayRaiseInterrupt(const uint8_t *data, uint32_t sizeBytes)

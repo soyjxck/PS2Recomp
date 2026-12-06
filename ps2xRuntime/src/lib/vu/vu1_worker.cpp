@@ -257,6 +257,18 @@ namespace Vu1Worker
             GsWorker::interruptSent();
     }
 
+    void postPath3(std::vector<uint8_t> &&data, bool raisesInterrupt)
+    {
+        if (data.empty())
+            return;
+        if (data.size() < kOwnedFrom)
+            worker().post(kPath3, 0u, data.data(), static_cast<uint32_t>(data.size()));
+        else
+            worker().post(kPath3, std::move(data));
+        if (raisesInterrupt)
+            GsWorker::interruptSent();
+    }
+
     void postPath3(std::vector<uint8_t> &&data)
     {
         if (data.size() < kOwnedFrom)

@@ -137,6 +137,20 @@ namespace GsWorker
     // Whether a GIF packet writes the FINISH or SIGNAL register.
     bool raisesInterrupt(const uint8_t *gifPacket, uint32_t sizeBytes);
 
+    // raisesInterrupt for a packet that grows at its end, as a DMA chain does
+    // while it is gathered: walk() goes as far as what is in allows, and once
+    // more with `whole` when the packet is complete, and `found` is then what
+    // raisesInterrupt says of the whole packet. The steps are those of one
+    // walk of the whole packet, in the same order, each taken once the bytes
+    // it reads are in (a GIFtag, and the entries of a PACKED one with A+D).
+    struct InterruptWalk
+    {
+        uint32_t qword = 0; // where the next GIFtag is
+        bool found = false;
+
+        void walk(const uint8_t *gifPacket, uint32_t sizeBytes, bool whole);
+    };
+
     // The same question for VIF1 data, where the registers sit in DIRECT
     // payloads: a scan for the register writes that may report one too many.
     bool mayRaiseInterrupt(const uint8_t *vifData, uint32_t sizeBytes);
