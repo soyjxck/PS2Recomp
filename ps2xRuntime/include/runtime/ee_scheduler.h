@@ -458,6 +458,11 @@ private:
     void publishIdleDebugContext();
 
     PS2Runtime &m_runtime;
+    // The IOP's count of EE cycles it has not run yet and the batch it runs
+    // them at (IopSubsystem::eeCycleCount): accountCycles() adds to the
+    // count itself and enters the IOP only at the batch. Null without an IOP.
+    uint64_t *m_iopEeCycles = nullptr;
+    const uint64_t *m_iopEeCycleBatch = nullptr;
     uint8_t *m_rdram = nullptr;
     std::array<std::deque<int>, kPriorityCount> m_readyQueues{};
     std::unordered_map<int, GuestThread> m_threads;

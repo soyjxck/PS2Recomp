@@ -28,6 +28,19 @@ namespace ps2x::iop
         [[nodiscard]] bool stopModule(int32_t moduleId, int32_t *result = nullptr);
         void runEeCycles(uint64_t eeCycles) noexcept;
 
+        // runEeCycles(n) adds n to a count of EE cycles the IOP has not run
+        // yet, and runs them once the count reaches a batch. A caller that
+        // reports cycles very often (the EE scheduler, at every checkpoint)
+        // may do the same itself without the calls: add to *cycles, and call
+        // runEeCycles(0) once *cycles >= *batch. Both stay where they are for
+        // the subsystem's life; they belong to the thread that runs the IOP.
+        struct EeCycleCount
+        {
+            uint64_t *cycles;
+            const uint64_t *batch;
+        };
+        [[nodiscard]] EeCycleCount eeCycleCount() noexcept;
+
         [[nodiscard]] RpcAbi selectRpcAbi(const RpcAbiRequest &request) const;
         [[nodiscard]] bool canBindRpc(uint32_t sid) const noexcept;
         [[nodiscard]] RpcResult handleRpc(const RpcRequest &request);

@@ -1,5 +1,6 @@
 #include "runtime/ee_scheduler.h"
 #include "runtime/gs/gs_worker.h"
+#include "ps2x/iop/iop_subsystem.h"
 #include "runtime/ps2_settings.h"
 
 namespace
@@ -181,6 +182,12 @@ EeScheduler::EeScheduler(PS2Runtime &runtime)
     : m_runtime(runtime)
 {
     ps2x::addCrashNote(crashNoteGuest);
+    if (m_runtime.m_iopSubsystem)
+    {
+        const ps2x::iop::IopSubsystem::EeCycleCount count = m_runtime.m_iopSubsystem->eeCycleCount();
+        m_iopEeCycles = count.cycles;
+        m_iopEeCycleBatch = count.batch;
+    }
 }
 
 EeScheduler::~EeScheduler()
@@ -523,7 +530,18 @@ void EeScheduler::accountCycles(uint32_t cycles) noexcept
     const uint64_t elapsed = std::max<uint64_t>(1u, cycles);
     m_eeCycle += elapsed;
     m_pendingEeTimerInterrupts |= m_runtime.memory().advanceEeTimers(elapsed);
-    m_runtime.advanceIopEeCycles(elapsed);
+    // What IopSubsystem::runEeCycles(elapsed) does, without three calls at
+    // every checkpoint for an addition: the IOP is entered at its batch.
+    if (m_iopEeCycles != nullptr)
+    {
+        *m_iopEeCycles += elapsed;
+        if (*m_iopEeCycles >= *m_iopEeCycleBatch)
+            m_runtime.advanceIopEeCycles(0u);
+    }
+    else
+    {
+        m_runtime.advanceIopEeCycles(elapsed);
+    }
     if (m_pendingEeTimerInterrupts != 0u || (pendingGsInterrupts() & ~m_gsIrqLatched) != 0u)
     {
         m_checkpointPending.store(true, std::memory_order_release);

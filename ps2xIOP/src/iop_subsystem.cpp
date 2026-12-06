@@ -169,6 +169,11 @@ namespace ps2x::iop
         m_impl->emulator.runEeCycles(eeCycles);
     }
 
+    IopSubsystem::EeCycleCount IopSubsystem::eeCycleCount() noexcept
+    {
+        return {m_impl->emulator.eeCycleCarry(), m_impl->emulator.eeCycleBatch()};
+    }
+
     RpcAbi IopSubsystem::selectRpcAbi(const RpcAbiRequest &request) const
     {
         for (const auto &service : m_impl->coreServices)

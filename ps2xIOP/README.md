@@ -28,7 +28,11 @@ require their IRX modules and support for the imports and hardware they use.
 - `reset()` clears loaded modules, HLE service state and emulator state.
 - `loadModule(...)` / `loadModuleBuffer(...)` load and start an IRX.
 - `stopModule(...)` releases a module and its owned state.
-- `runEeCycles(...)` advances the IOP from EE cycle accounting.
+- `runEeCycles(...)` advances the IOP from EE cycle accounting: the cycles are
+  gathered and the IOP is run once they make a batch. `eeCycleCount()` hands
+  out that count and the batch, so that the EE scheduler, which reports its
+  cycles at every checkpoint, adds to the count in place and enters the IOP
+  only at the batch (`runEeCycles(0)`), with the same result.
 - `selectRpcAbi(...)`, `handleRpc(...)` and `onSifTransfer(...)` connect SIF transport.
 
 IOP RAM is separate from EE RAM. The transport copies data through the IOP

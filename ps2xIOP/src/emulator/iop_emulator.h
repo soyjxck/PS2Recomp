@@ -25,6 +25,10 @@ namespace ps2x::iop::detail
         [[nodiscard]] ModuleLoadResult loadModuleBuffer(uint32_t guestAddress, const void *arguments, uint32_t argumentSize);
         [[nodiscard]] bool stopModule(int32_t moduleId, int32_t *result);
         void runEeCycles(uint64_t eeCycles) noexcept;
+        // The count runEeCycles() adds to and the batch it runs the IOP at
+        // (IopSubsystem::eeCycleCount).
+        [[nodiscard]] uint64_t *eeCycleCarry() noexcept;
+        [[nodiscard]] const uint64_t *eeCycleBatch() const noexcept;
         // Runs the threads that are ready until all of them wait, for at most
         // maxCycles.
         void runUntilIdle(uint64_t maxCycles) noexcept;

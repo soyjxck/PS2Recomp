@@ -802,6 +802,7 @@ namespace ps2x::iop::detail
         uint64_t totalCycles = 0;
         uint64_t totalInstructions = 0;
         uint64_t eeCycleCarry = 0;
+        uint64_t eeCycleBatch = kEeCycleBatch; // what eeCycleCarry is run at
         bool flushingEeCycles = false;
         uint64_t spuCycles = 0;     // on the SPU2's clock, not yet made into samples
         uint64_t spuSeenCycles = 0; // totalCycles when the SPU2's clock last took its share
@@ -854,8 +855,18 @@ namespace ps2x::iop::detail
     void IopEmulator::runEeCycles(uint64_t eeCycles) noexcept
     {
         m_impl->eeCycleCarry += eeCycles;
-        if (m_impl->eeCycleCarry >= Impl::kEeCycleBatch)
+        if (m_impl->eeCycleCarry >= m_impl->eeCycleBatch)
             m_impl->flushEeCycles();
+    }
+
+    uint64_t *IopEmulator::eeCycleCarry() noexcept
+    {
+        return &m_impl->eeCycleCarry;
+    }
+
+    const uint64_t *IopEmulator::eeCycleBatch() const noexcept
+    {
+        return &m_impl->eeCycleBatch;
     }
 
     void IopEmulator::runUntilIdle(uint64_t maxCycles) noexcept
