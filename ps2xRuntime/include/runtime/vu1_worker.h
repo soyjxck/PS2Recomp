@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <vector>
 
 #include "runtime/gs/gs_worker.h"
 
@@ -34,6 +35,14 @@ namespace Vu1Worker
 
     void postVif1(const uint8_t *data, uint32_t sizeBytes);
     void postPath3(const uint8_t *data, uint32_t sizeBytes);
+
+    // The same for data in a buffer the caller can do without (a list
+    // gathered from a DMA chain): one of some size is queued as it is, not
+    // copied, and `data` is left empty; a small one is copied and stays the
+    // caller's. The worker keeps a buffer it was given for the next chain
+    // when it has run the list (ps2_chain_buffers.h).
+    void postVif1(std::vector<uint8_t> &&data);
+    void postPath3(std::vector<uint8_t> &&data);
 
     // The EE's vblank, passed on to the GS worker in its place among what was
     // posted (GsWorker::postVBlank).

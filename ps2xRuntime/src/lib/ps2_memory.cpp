@@ -3,6 +3,7 @@
 #include "runtime/vu1_worker.h"
 #include "runtime/ps2_address.h"
 #include "runtime/gs/gs_frontend.h"
+#include "ps2_chain_buffers.h"
 #include "ps2_log.h"
 #include <atomic>
 #include <cstring>
@@ -14,31 +15,72 @@
 
 namespace
 {
-    // The buffers DMA chains were gathered in, for the next chains. A frame's
-    // display list is megabytes and comes again every frame: a new vector
-    // each time was grown by copying what it held, on memory the system had
-    // to page in afresh.
-    thread_local std::vector<std::vector<uint8_t>> t_chainBuffers;
+    // See ps2_chain_buffers.h. As many are kept as a frame has out at once
+    // (the VU1 worker holds each list of a frame until it has run it, and
+    // one that is not kept is megabytes to ask the system for again), within
+    // the memory that four of the largest take.
+    struct ChainBufferStore
+    {
+        std::mutex mutex;
+        std::vector<std::vector<uint8_t>> buffers;
+        size_t bytes = 0; // the room of those kept, together
+    };
 
+    ChainBufferStore &chainBufferStore()
+    {
+        // (Never destroyed: a worker may be giving a buffer back as the
+        // program ends.)
+        static ChainBufferStore *const store = new ChainBufferStore;
+        return *store;
+    }
+}
+
+std::vector<uint8_t> ps2x::chain_buffers::take()
+{
+    ChainBufferStore &store = chainBufferStore();
+    std::vector<uint8_t> buffer;
+    {
+        std::lock_guard<std::mutex> lock(store.mutex);
+        if (!store.buffers.empty())
+        {
+            buffer = std::move(store.buffers.back());
+            store.buffers.pop_back();
+            store.bytes -= buffer.capacity();
+        }
+    }
+    buffer.clear();
+    return buffer;
+}
+
+void ps2x::chain_buffers::keep(std::vector<uint8_t> &buffer)
+{
+    constexpr size_t kKept = 16u;
+    constexpr size_t kLargestKept = size_t{32} << 20;
+    constexpr size_t kMostKept = 4u * kLargestKept;
+    const size_t room = buffer.capacity();
+    if (room != 0u && room <= kLargestKept)
+    {
+        ChainBufferStore &store = chainBufferStore();
+        std::lock_guard<std::mutex> lock(store.mutex);
+        if (store.buffers.size() < kKept && store.bytes + room <= kMostKept)
+        {
+            store.bytes += room;
+            store.buffers.push_back(std::move(buffer));
+        }
+    }
+    buffer = {};
+}
+
+namespace
+{
     std::vector<uint8_t> takeChainBuffer()
     {
-        std::vector<uint8_t> buffer;
-        if (!t_chainBuffers.empty())
-        {
-            buffer = std::move(t_chainBuffers.back());
-            t_chainBuffers.pop_back();
-            buffer.clear();
-        }
-        return buffer;
+        return ps2x::chain_buffers::take();
     }
 
     void keepChainBuffer(std::vector<uint8_t> &buffer)
     {
-        constexpr size_t kKept = 4u;
-        constexpr size_t kLargestKept = size_t{32} << 20;
-        if (buffer.capacity() != 0u && buffer.capacity() <= kLargestKept && t_chainBuffers.size() < kKept)
-            t_chainBuffers.push_back(std::move(buffer));
-        buffer = {};
+        ps2x::chain_buffers::keep(buffer);
     }
 
     inline void inRange(uint32_t offset, size_t bytes, size_t regionSize, const char *op, uint32_t address)
@@ -1817,7 +1859,12 @@ void PS2Memory::processPendingTransfers()
         {
             m_seenGifCopy = true;
             m_gifCopyCount.fetch_add(1, std::memory_order_relaxed);
-            submitGifPacket(GifPathId::Path3, p.chainData.data(), static_cast<uint32_t>(p.chainData.size()), false);
+            // What submitGifPacket would queue for the VU1 worker goes
+            // there as the buffer it was gathered in, not as a copy of it.
+            if (p.chainData.size() >= 16u && Vu1Worker::defers())
+                Vu1Worker::postPath3(std::move(p.chainData));
+            else
+                submitGifPacket(GifPathId::Path3, p.chainData.data(), static_cast<uint32_t>(p.chainData.size()), false);
         }
         else if (p.qwc > 0)
         {
@@ -1941,7 +1988,11 @@ void PS2Memory::processPendingTransfers()
     {
         if (!p.chainData.empty())
         {
-            processVIF1Data(p.chainData.data(), static_cast<uint32_t>(p.chainData.size()));
+            // The same for what processVIF1Data would queue.
+            if (Vu1Worker::defers())
+                Vu1Worker::postVif1(std::move(p.chainData));
+            else
+                processVIF1Data(p.chainData.data(), static_cast<uint32_t>(p.chainData.size()));
         }
         else if (p.qwc > 0)
         {

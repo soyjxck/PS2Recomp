@@ -1,6 +1,7 @@
 #include "runtime/vu1_worker.h"
 #include "runtime/ps2_memory.h"
 #include "runtime/gs/gs_worker.h"
+#include "../ps2_chain_buffers.h"
 #include "../ps2_record_queue.h"
 #include "ThreadNaming.h"
 
@@ -89,6 +90,11 @@ namespace
                     }
                 }
 
+                // The buffers that came with records go back to where the
+                // EE takes the next from.
+                for (std::vector<uint8_t> &buffer : taken.owned)
+                    ps2x::chain_buffers::keep(buffer);
+
                 lock.lock();
                 completed += taken.count;
                 queuedBytes -= bytes;
@@ -116,7 +122,30 @@ namespace
             if (wasEmpty)
                 workReady.notify_one();
         }
+
+        // The same with the buffer itself (RecordQueue::appendOwned).
+        void post(uint32_t kind, std::vector<uint8_t> &&buffer)
+        {
+            const size_t sizeBytes = buffer.size();
+            bool wasEmpty = false;
+            {
+                std::unique_lock<std::mutex> lock(mutex);
+                workDone.wait(lock, [&]
+                              { return queuedBytes < kMaxQueuedBytes; });
+                queuedBytes += sizeBytes;
+                wasEmpty = queue.empty();
+                queue.appendOwned(kind, std::move(buffer));
+                ++posted;
+            }
+            if (wasEmpty)
+                workReady.notify_one();
+        }
     };
+
+    // A list smaller than this is copied into the queue like any other
+    // record: the copy is nothing, and its buffer stays with the EE for the
+    // next list instead of waiting here for the worker.
+    constexpr size_t kOwnedFrom = 32u * 1024u;
 
     Worker &worker()
     {
@@ -199,6 +228,33 @@ namespace Vu1Worker
             return;
         worker().post(kPath3, 0u, data, sizeBytes);
         if (GsWorker::raisesInterrupt(data, sizeBytes))
+            GsWorker::interruptSent();
+    }
+
+    void postVif1(std::vector<uint8_t> &&data)
+    {
+        if (data.size() < kOwnedFrom)
+        {
+            postVif1(data.data(), static_cast<uint32_t>(data.size()));
+            return;
+        }
+        // Looked through before it is given away.
+        const bool interrupt = GsWorker::mayRaiseInterrupt(data.data(), static_cast<uint32_t>(data.size()));
+        worker().post(kVif1, std::move(data));
+        if (interrupt)
+            GsWorker::interruptSent();
+    }
+
+    void postPath3(std::vector<uint8_t> &&data)
+    {
+        if (data.size() < kOwnedFrom)
+        {
+            postPath3(data.data(), static_cast<uint32_t>(data.size()));
+            return;
+        }
+        const bool interrupt = GsWorker::raisesInterrupt(data.data(), static_cast<uint32_t>(data.size()));
+        worker().post(kPath3, std::move(data));
+        if (interrupt)
             GsWorker::interruptSent();
     }
 
