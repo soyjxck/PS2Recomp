@@ -73,6 +73,20 @@ void ps2x::chain_buffers::keep(std::vector<uint8_t> &buffer)
 
 namespace
 {
+    // How many completed causes are queued, so that the question whether
+    // there are any (consumeCompletedDmacCauses) is one load and not a
+    // lock taken and given back. Counted for every PS2Memory together
+    // (ps2_memory.h is included by all generated code and gets no member
+    // for it): with more than one, a cause queued in another makes this one
+    // look in its own list, as it always did before.
+    std::atomic<size_t> s_completedDmacCauses{0u};
+
+    void forgetCompletedDmacCauses(size_t count)
+    {
+        if (count != 0u)
+            s_completedDmacCauses.fetch_sub(count);
+    }
+
     std::vector<uint8_t> takeChainBuffer()
     {
         return ps2x::chain_buffers::take();
@@ -325,6 +339,8 @@ PS2Memory::PS2Memory()
 
 PS2Memory::~PS2Memory()
 {
+    forgetCompletedDmacCauses(m_completedDmacCauses.size());
+
     if (m_rdram)
     {
         delete[] m_rdram;
@@ -403,6 +419,7 @@ bool PS2Memory::initialize(size_t ramSize)
     m_vifWriteCount.store(0, std::memory_order_relaxed);
     {
         std::lock_guard<std::mutex> lock(m_completedDmacMutex);
+        forgetCompletedDmacCauses(m_completedDmacCauses.size());
         m_completedDmacCauses.clear();
     }
     m_codeRegions.clear();
@@ -2098,13 +2115,19 @@ void PS2Memory::queueCompletedDmacCause(uint32_t cause)
 {
     std::lock_guard<std::mutex> lock(m_completedDmacMutex);
     m_completedDmacCauses.push_back(cause);
+    s_completedDmacCauses.fetch_add(1u);
 }
 
 std::vector<uint32_t> PS2Memory::consumeCompletedDmacCauses()
 {
+    // Asked after every 32-bit store that is not to main memory, the
+    // scratchpad's among them, and there is next to never one.
+    if (s_completedDmacCauses.load() == 0u)
+        return {};
     std::lock_guard<std::mutex> lock(m_completedDmacMutex);
     std::vector<uint32_t> causes;
     causes.swap(m_completedDmacCauses);
+    forgetCompletedDmacCauses(causes.size());
     return causes;
 }
 
