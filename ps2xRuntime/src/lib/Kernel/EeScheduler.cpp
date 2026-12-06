@@ -24,6 +24,23 @@ namespace
 {
     std::atomic<uint32_t> g_iopRoundTripMicroseconds{0u};
     constexpr uint32_t kIopRoundTripWaitType = 0x53494601u;
+
+    // The dry run that is open, if any, and the checkpoints found due
+    // (EeScheduler::exchangeDryRun, checkpointsDue).
+    EeScheduler::DryRun *g_dryRun = nullptr;
+    uint64_t g_checkpointsDue = 0u;
+}
+
+EeScheduler::DryRun *EeScheduler::exchangeDryRun(DryRun *run) noexcept
+{
+    DryRun *const was = g_dryRun;
+    g_dryRun = run;
+    return was;
+}
+
+uint64_t EeScheduler::checkpointsDue() noexcept
+{
+    return g_checkpointsDue;
 }
 
 void ps2x::setSifRpcDelay(uint32_t microseconds)
@@ -457,11 +474,21 @@ void EeScheduler::postEvent(EeEvent event)
 
 bool EeScheduler::checkpointDue(uint32_t cycles) noexcept
 {
+    if (g_dryRun != nullptr) [[unlikely]]
+    {
+        // Counted, not let go by (see DryRun).
+        g_dryRun->cycles += std::max<uint64_t>(1u, cycles);
+        const bool due = g_dryRun->leaveAt != 0u && g_dryRun->cycles >= g_dryRun->leaveAt;
+        g_dryRun->dues += due ? 1u : 0u;
+        return due;
+    }
+
     accountCycles(cycles);
 
     if (m_checkpointPending.load(std::memory_order_acquire) ||
         m_stopRequested.load(std::memory_order_acquire))
     {
+        ++g_checkpointsDue;
         return true;
     }
 
@@ -469,6 +496,7 @@ bool EeScheduler::checkpointDue(uint32_t cycles) noexcept
     if (nextEventCycle != 0u && m_eeCycle >= nextEventCycle)
     {
         m_checkpointPending.store(true, std::memory_order_release);
+        ++g_checkpointsDue;
         return true;
     }
 
@@ -482,6 +510,7 @@ bool EeScheduler::checkpointDue(uint32_t cycles) noexcept
     {
         m_rescheduleRequested = true;
         m_timeSliceExpired = true;
+        ++g_checkpointsDue;
         return true;
     }
 
@@ -1411,6 +1440,13 @@ int EeScheduler::setIrqCauseEnabled(bool dmac, uint32_t cause, bool enabled)
 void EeScheduler::dispatchIrq(bool dmac, uint32_t cause)
 {
     assertExecutor();
+    if (g_dryRun != nullptr)
+    {
+        // Raised by code whose run is to be thrown away: the run for real
+        // raises it.
+        ++g_dryRun->interrupts;
+        return;
+    }
     const uint32_t mask = dmac ? m_enabledDmacMask : m_enabledIntcMask;
     if (cause < 32u && (mask & (1u << cause)) == 0u)
     {

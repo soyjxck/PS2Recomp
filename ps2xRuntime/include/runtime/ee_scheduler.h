@@ -379,6 +379,32 @@ public:
     // reads snapshot().eeCycle.
     [[nodiscard]] uint64_t eeCycle() const noexcept { return m_eeCycle; }
 
+    // ---- For the harness of native bodies (ps2_native.cpp) -----------------
+    // A dry run: guest code run a second time, on a copy of the machine that
+    // is compared and then thrown away (a hand-written body that calls other
+    // functions, checked against the function it stands for). While one is
+    // open, checkpointDue() lets no time go by: it counts the cycles in the
+    // run instead and is true once they reach `leaveAt` (never, while that is
+    // 0); and an interrupt raised meanwhile (dispatchIrq) is counted there
+    // and dropped, as the run itself will be. What reaches past the EE's
+    // memory and registers is not held back (a transfer to VIF1, the GIF or
+    // the IOP, a syscall that waits): code that does such things cannot be
+    // run dry. One run at a time, on the thread that runs guest code.
+    struct DryRun
+    {
+        uint64_t cycles = 0u;
+        uint64_t leaveAt = 0u;
+        uint32_t dues = 0u;       // times checkpointDue() was true in the run
+        uint32_t interrupts = 0u; // interrupts dropped
+    };
+    // Opens `run` (nullptr: none); what was open before is returned.
+    static DryRun *exchangeDryRun(DryRun *run) noexcept;
+    // How many times checkpointDue() has been true outside dry runs since
+    // the program started: guest code that comes back with this changed
+    // came back because a checkpoint was due, and not because it returned
+    // or jumped.
+    [[nodiscard]] static uint64_t checkpointsDue() noexcept;
+
 private:
     struct ScheduledEvent
     {
