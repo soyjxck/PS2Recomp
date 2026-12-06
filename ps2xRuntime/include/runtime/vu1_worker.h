@@ -44,6 +44,11 @@ namespace Vu1Worker
     void postVif1(std::vector<uint8_t> &&data);
     void postPath3(std::vector<uint8_t> &&data);
 
+    // postVif1 for a list the caller has looked through already: what
+    // GsWorker::mayRaiseInterrupt says of it is `mayRaiseInterrupt` (the
+    // EE looks while it gathers the list, with each piece in the cache).
+    void postVif1(std::vector<uint8_t> &&data, bool mayRaiseInterrupt);
+
     // The EE's vblank, passed on to the GS worker in its place among what was
     // posted (GsWorker::postVBlank).
     void postVBlank(const GsWorker::Display &display);

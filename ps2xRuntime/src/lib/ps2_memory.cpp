@@ -87,6 +87,59 @@ namespace
             s_completedDmacCauses.fetch_sub(count);
     }
 
+    // What writeIORegister found in the VIF1 list it gathered last, for
+    // processPendingTransfers to tell the VU1 worker (PendingTransfer, in
+    // ps2_memory.h, has no room for it). The list is named by its buffer,
+    // and the note is forgotten as soon as the buffer leaves the pending
+    // transfer that holds it (given to the worker, kept for the next chain,
+    // or gone with the memory), so that it is never taken for another list.
+    struct ScannedList
+    {
+        std::mutex mutex;
+        const uint8_t *data = nullptr;
+        size_t size = 0;
+        bool mayRaiseInterrupt = false;
+    };
+
+    ScannedList &scannedList()
+    {
+        // (Never destroyed, as the chain buffers' store.)
+        static ScannedList *const list = new ScannedList;
+        return *list;
+    }
+
+    void noteScannedList(const std::vector<uint8_t> &buffer, bool mayRaiseInterrupt)
+    {
+        ScannedList &list = scannedList();
+        std::lock_guard<std::mutex> lock(list.mutex);
+        list.data = buffer.data();
+        list.size = buffer.size();
+        list.mayRaiseInterrupt = mayRaiseInterrupt;
+    }
+
+    // True, with what was found, if `buffer` is the list noted; the note is
+    // forgotten then.
+    bool takeScannedList(const std::vector<uint8_t> &buffer, bool &mayRaiseInterrupt)
+    {
+        ScannedList &list = scannedList();
+        std::lock_guard<std::mutex> lock(list.mutex);
+        if (list.data == nullptr || list.data != buffer.data() || list.size != buffer.size())
+            return false;
+        mayRaiseInterrupt = list.mayRaiseInterrupt;
+        list.data = nullptr;
+        return true;
+    }
+
+    void forgetScannedList(const std::vector<uint8_t> &buffer)
+    {
+        if (buffer.data() == nullptr)
+            return;
+        ScannedList &list = scannedList();
+        std::lock_guard<std::mutex> lock(list.mutex);
+        if (list.data == buffer.data())
+            list.data = nullptr;
+    }
+
     std::vector<uint8_t> takeChainBuffer()
     {
         return ps2x::chain_buffers::take();
@@ -94,6 +147,7 @@ namespace
 
     void keepChainBuffer(std::vector<uint8_t> &buffer)
     {
+        forgetScannedList(buffer);
         ps2x::chain_buffers::keep(buffer);
     }
 
@@ -348,6 +402,8 @@ PS2Memory::PS2Memory()
 PS2Memory::~PS2Memory()
 {
     forgetCompletedDmacCauses(m_completedDmacCauses.size());
+    for (const PendingTransfer &transfer : m_pendingVif1Transfers)
+        forgetScannedList(transfer.chainData);
 
     if (m_rdram)
     {
@@ -1512,6 +1568,25 @@ bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
                     const size_t kMaxChainBytes = size_t{256} << 20;
                     std::vector<uint8_t> chainBuf = takeChainBuffer();
 
+                    // A VIF1 list that goes to the VU1 worker is looked
+                    // through for SIGNAL and FINISH here, each piece as soon
+                    // as it is in, while it is in the cache: afterwards it
+                    // is megabytes to read from memory again. What is looked
+                    // at is what GsWorker::mayRaiseInterrupt looks at in the
+                    // whole list (every doubleword but the first).
+                    const bool lookForInterrupts = channelBase == 0x10009000u && Vu1Worker::defers();
+                    size_t lookedTo = 8u;
+                    bool mayRaiseInterrupt = false;
+                    auto lookThrough = [&]()
+                    {
+                        if (!lookForInterrupts || mayRaiseInterrupt || chainBuf.size() < lookedTo + 8u)
+                            return;
+                        const size_t upTo = chainBuf.size() & ~size_t{7};
+                        mayRaiseInterrupt = GsWorker::mayRaiseInterrupt(chainBuf.data() + lookedTo - 8u,
+                                                                        static_cast<uint32_t>(upTo - lookedTo + 8u));
+                        lookedTo = upTo;
+                    };
+
                     auto appendData = [&](uint32_t srcAddr, uint32_t qwCount)
                     {
                         const uint64_t bytes64 = static_cast<uint64_t>(qwCount) * 16ull;
@@ -1542,6 +1617,7 @@ bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
                             if (chunk == 0)
                                 break;
                             chainBuf.insert(chainBuf.end(), base2 + src, base2 + src + chunk);
+                            lookThrough();
                             bytes -= chunk;
                             src += chunk;
                         }
@@ -1561,6 +1637,7 @@ bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
                         // CHCR.TTE sends the DMAtag's upper 64 bits to the channel before
                         // the tag payload. VIF chains use those bytes for two VIFcodes.
                         chainBuf.insert(chainBuf.end(), localBase + tagPhys + 8u, localBase + tagPhys + 16u);
+                        lookThrough();
                     };
 
                     const bool isVifChannel =
@@ -1720,6 +1797,8 @@ bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
                         }
                         else if (channelBase == 0x10009000u)
                         {
+                            if (lookForInterrupts)
+                                noteScannedList(pt.chainData, mayRaiseInterrupt);
                             m_pendingVif1Transfers.push_back(std::move(pt));
                         }
                         else if (channelBase == 0x10008000u)
@@ -2017,8 +2096,13 @@ void PS2Memory::processPendingTransfers()
     {
         if (!p.chainData.empty())
         {
-            // The same for what processVIF1Data would queue.
-            if (Vu1Worker::defers())
+            // The same for what processVIF1Data would queue, with what
+            // was found in it as it was gathered if it was looked through
+            // then.
+            bool mayRaiseInterrupt = false;
+            if (Vu1Worker::defers() && takeScannedList(p.chainData, mayRaiseInterrupt))
+                Vu1Worker::postVif1(std::move(p.chainData), mayRaiseInterrupt);
+            else if (Vu1Worker::defers())
                 Vu1Worker::postVif1(std::move(p.chainData));
             else
                 processVIF1Data(p.chainData.data(), static_cast<uint32_t>(p.chainData.size()));
