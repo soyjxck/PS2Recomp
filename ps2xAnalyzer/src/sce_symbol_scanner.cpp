@@ -46,6 +46,7 @@ namespace ps2recomp
         {
             uint32_t offset = 0;
             RelocationType type = RelocationType::None;
+            std::string symbol; // what a MIPS_26 relocation calls, by name ("" or "<data>" for none)
         };
 
         struct SymbolRecord
@@ -58,6 +59,7 @@ namespace ps2recomp
             uint32_t size = 0;
             bool isFunction = false;
             std::vector<RelocationRecord> relocations;
+            std::vector<std::string> sdk; // the SDK versions this variant is in
 
             size_t staticBitCount() const
             {
@@ -113,6 +115,34 @@ namespace ps2recomp
             const SymbolRecord *symbol = nullptr;
             uint32_t address = 0;
             uint32_t actualSize = 0;
+            // The functions it calls where the record names them: (name, address in the image).
+            std::vector<std::pair<std::string, uint32_t>> calls;
+        };
+
+        // Library functions too short for the database to tell apart, or not in
+        // it at all, found by their exact instructions next to functions of
+        // their library that were matched: three games of the fork needed the
+        // same ones bound by hand (libmpeg's accessors read the decoder's own
+        // state, which the runtime's sceMpegCreate never makes).
+        struct ShortRule
+        {
+            const char *name;
+            const char *library;
+            std::array<uint32_t, 8> words;
+            size_t count;
+            int callWord;       // the word that is a jal to `callee`, or -1
+            const char *callee; // a matched function's name
+            const char *before; // a matched function that starts right after it, or nullptr
+        };
+
+        static constexpr ShortRule kShortRules[] = {
+            {"sceMpegIsEnd", "libmpeg", {0x8C830040u, 0x03E00008u, 0x8C620000u}, 3, -1, nullptr, nullptr},
+            {"sceMpegIsRefBuffEmpty", "libmpeg", {0x8C830040u, 0x8C620004u, 0x03E00008u, 0x2C420001u}, 4, -1,
+             nullptr, nullptr},
+            {"sceMpegDelete", "libmpeg", {0x03E00008u, 0x24020001u}, 2, -1, nullptr, "sceMpegAddBs"},
+            {"sceCdSearchFile", "libcdvd",
+             {0x27BDFFF0u, 0xFFBF0000u, 0x0C000000u, 0x0000302Du, 0xDFBF0000u, 0x03E00008u, 0x27BD0010u}, 7, 2,
+             "sceCdLayerSearchFile", nullptr},
         };
 
         static std::string toUpperAscii(std::string value)
@@ -489,12 +519,26 @@ namespace ps2recomp
                         candidate.symbol = symbol;
                         candidate.address = section.address + offset;
                         candidate.actualSize = actualSize;
+                        for (const RelocationRecord &relocation : symbol->relocations)
+                        {
+                            if (relocation.type != RelocationType::Mips26 || relocation.symbol.empty() ||
+                                relocation.symbol[0] == '<' || relocation.offset + 4u > symbol->size)
+                            {
+                                continue;
+                            }
+                            const uint32_t word = readLe32(section.data + offset + relocation.offset);
+                            const uint32_t at = candidate.address + relocation.offset;
+                            candidate.calls.emplace_back(relocation.symbol,
+                                                         ((at + 4u) & 0xF0000000u) | ((word & 0x03FFFFFFu) << 2));
+                        }
                         candidatesByAddress[candidate.address][makeSymbolKey(*symbol)] = candidate;
                     }
                 }
             }
 
-            return resolveCandidates(candidatesByAddress);
+            std::vector<SceSymbolMatch> matches = resolveCandidates(candidatesByAddress);
+            addShortFunctions(sections, matches);
+            return matches;
         }
 
         const std::string &lastError() const
@@ -556,6 +600,14 @@ namespace ps2recomp
 
                             const std::string type = toUpperAscii(jsonSymbol.value("type", std::string()));
                             symbol.isFunction = (type == "FUNCTION" || type == "FUNC");
+                            if (jsonSymbol.contains("sdk") && jsonSymbol["sdk"].is_array())
+                            {
+                                for (const nlohmann::json &version : jsonSymbol["sdk"])
+                                {
+                                    if (version.is_string())
+                                        symbol.sdk.push_back(version.get<std::string>());
+                                }
+                            }
 
                             const nlohmann::json relocations =
                                 jsonSymbol.value("relocations", nlohmann::json::object());
@@ -564,6 +616,7 @@ namespace ps2recomp
                                 RelocationRecord relocation;
                                 relocation.offset = static_cast<uint32_t>(std::stoul(relocationIt.key(), nullptr, 0));
                                 relocation.type = parseRelocationType(relocationIt.value().value("type", std::string("none")));
+                                relocation.symbol = relocationIt.value().value("symbol", std::string());
                                 symbol.relocations.push_back(relocation);
                             }
 
@@ -703,16 +756,50 @@ namespace ps2recomp
             return sha1(bytes) == symbol.hash;
         }
 
+        static std::set<std::string> identitiesOf(const std::vector<const Candidate *> &candidates)
+        {
+            std::set<std::string> identities;
+            for (const Candidate *candidate : candidates)
+            {
+                identities.insert(candidate->symbol->library + '\n' + candidate->symbol->name);
+            }
+            return identities;
+        }
+
+        static const Candidate *largest(const std::vector<const Candidate *> &candidates)
+        {
+            return *std::max_element(
+                candidates.begin(),
+                candidates.end(),
+                [](const Candidate *lhs, const Candidate *rhs)
+                {
+                    if (lhs->actualSize != rhs->actualSize)
+                    {
+                        return lhs->actualSize < rhs->actualSize;
+                    }
+                    return lhs->symbol->staticBitCount() < rhs->symbol->staticBitCount();
+                });
+        }
+
+        // Three passes, each taking only what is unambiguous:
+        //  1. matches with at least 256 bits that relocations do not touch, as
+        //     the scanner always took them;
+        //  2. where two names share those bits (sceSifFreeIopHeap was the
+        //     120-byte routine before SDK 2.3 and sceSifFreeSysMemory is it
+        //     since), the names of the SDK versions that most of the first
+        //     pass's matches are found in;
+        //  3. shorter matches whose every call, as the database names it, is
+        //     to a function already matched under that name (a wrapper of
+        //     one instruction around a call is told by whom it calls),
+        //     repeated while it finds more.
         std::vector<SceSymbolMatch> resolveCandidates(
             const std::unordered_map<uint32_t, std::map<std::string, Candidate>> &candidatesByAddress) const
         {
-            std::vector<SceSymbolMatch> matches;
-            matches.reserve(candidatesByAddress.size());
+            std::map<uint32_t, const Candidate *> accepted;
 
             for (const auto &[address, candidatesByKey] : candidatesByAddress)
             {
                 std::vector<const Candidate *> viable;
-                viable.reserve(candidatesByKey.size());
                 for (const auto &[_, candidate] : candidatesByKey)
                 {
                     if (candidate.symbol != nullptr && candidate.symbol->staticBitCount() >= 256)
@@ -720,36 +807,110 @@ namespace ps2recomp
                         viable.push_back(&candidate);
                     }
                 }
+                if (!viable.empty() && identitiesOf(viable).size() == 1)
+                {
+                    accepted[address] = largest(viable);
+                }
+            }
 
-                if (viable.empty())
+            std::map<std::string, size_t> votes;
+            for (const auto &[_, candidate] : accepted)
+            {
+                for (const std::string &version : candidate->symbol->sdk)
+                {
+                    ++votes[version];
+                }
+            }
+            size_t most = 0;
+            for (const auto &[_, count] : votes)
+            {
+                most = std::max(most, count);
+            }
+            std::set<std::string> versions;
+            for (const auto &[version, count] : votes)
+            {
+                if (count == most)
+                {
+                    versions.insert(version);
+                }
+            }
+            const auto inVersions = [&](const SymbolRecord *symbol)
+            {
+                if (versions.empty() || symbol->sdk.empty())
+                {
+                    return true;
+                }
+                return std::any_of(symbol->sdk.begin(), symbol->sdk.end(),
+                                   [&](const std::string &version) { return versions.contains(version); });
+            };
+
+            for (const auto &[address, candidatesByKey] : candidatesByAddress)
+            {
+                if (accepted.contains(address))
                 {
                     continue;
                 }
-
-                // The upstream scanner also uses dependency and adjacent-library context.
-                // This analyzer integration keeps only unambiguous direct hash matches for now.
-                std::set<std::string> identities;
-                for (const Candidate *candidate : viable)
+                std::vector<const Candidate *> viable;
+                for (const auto &[_, candidate] : candidatesByKey)
                 {
-                    identities.insert(candidate->symbol->library + '\n' + candidate->symbol->name);
-                }
-                if (identities.size() != 1)
-                {
-                    continue;
-                }
-
-                const Candidate *best = *std::max_element(
-                    viable.begin(),
-                    viable.end(),
-                    [](const Candidate *lhs, const Candidate *rhs)
+                    if (candidate.symbol != nullptr && candidate.symbol->staticBitCount() >= 256 &&
+                        inVersions(candidate.symbol))
                     {
-                        if (lhs->actualSize != rhs->actualSize)
-                        {
-                            return lhs->actualSize < rhs->actualSize;
-                        }
-                        return lhs->symbol->staticBitCount() < rhs->symbol->staticBitCount();
-                    });
+                        viable.push_back(&candidate);
+                    }
+                }
+                if (!viable.empty() && identitiesOf(viable).size() == 1)
+                {
+                    accepted[address] = largest(viable);
+                }
+            }
 
+            for (bool more = true; more;)
+            {
+                more = false;
+                std::unordered_map<uint32_t, std::string> nameAt;
+                for (const auto &[address, candidate] : accepted)
+                {
+                    nameAt[address] = candidate->symbol->name;
+                }
+                for (const auto &[address, candidatesByKey] : candidatesByAddress)
+                {
+                    if (accepted.contains(address))
+                    {
+                        continue;
+                    }
+                    std::vector<const Candidate *> viable;
+                    for (const auto &[_, candidate] : candidatesByKey)
+                    {
+                        if (candidate.symbol == nullptr || candidate.calls.empty() ||
+                            candidate.symbol->staticBitCount() < 64 || !inVersions(candidate.symbol))
+                        {
+                            continue;
+                        }
+                        const bool callsKnown = std::all_of(
+                            candidate.calls.begin(), candidate.calls.end(),
+                            [&](const std::pair<std::string, uint32_t> &call)
+                            {
+                                const auto found = nameAt.find(call.second);
+                                return found != nameAt.end() && found->second == call.first;
+                            });
+                        if (callsKnown)
+                        {
+                            viable.push_back(&candidate);
+                        }
+                    }
+                    if (!viable.empty() && identitiesOf(viable).size() == 1)
+                    {
+                        accepted[address] = largest(viable);
+                        more = true;
+                    }
+                }
+            }
+
+            std::vector<SceSymbolMatch> matches;
+            matches.reserve(accepted.size());
+            for (const auto &[address, best] : accepted)
+            {
                 SceSymbolMatch match;
                 match.address = address;
                 match.size = best->actualSize;
@@ -759,13 +920,145 @@ namespace ps2recomp
                 match.variantHash = best->symbol->variantHash;
                 matches.push_back(std::move(match));
             }
-
-            std::sort(matches.begin(), matches.end(),
-                      [](const SceSymbolMatch &a, const SceSymbolMatch &b)
-                      {
-                          return a.address < b.address;
-                      });
             return matches;
+        }
+
+        static bool readWord(const std::vector<Section> &sections, uint32_t address, uint32_t &word)
+        {
+            for (const Section &section : sections)
+            {
+                if (section.isCode && section.data != nullptr && address >= section.address &&
+                    address - section.address + 4u <= section.size)
+                {
+                    word = readLe32(section.data + (address - section.address));
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // kShortRules, after the database's matches: each rule's function is
+        // taken where its words are, inside the stretch its library's matched
+        // functions span (or right before the function it names, or as a call
+        // to the function it names), and only where that is one place.
+        static void addShortFunctions(const std::vector<Section> &sections, std::vector<SceSymbolMatch> &matches)
+        {
+            for (const ShortRule &rule : kShortRules)
+            {
+                const auto byName = [&](const char *name) -> const SceSymbolMatch *
+                {
+                    for (const SceSymbolMatch &match : matches)
+                    {
+                        if (match.name == name)
+                        {
+                            return &match;
+                        }
+                    }
+                    return nullptr;
+                };
+                if (byName(rule.name) != nullptr)
+                {
+                    continue;
+                }
+                const SceSymbolMatch *callee = rule.callee != nullptr ? byName(rule.callee) : nullptr;
+                if (rule.callee != nullptr && callee == nullptr)
+                {
+                    continue;
+                }
+                const auto wordsMatch = [&](uint32_t address)
+                {
+                    for (size_t i = 0; i < rule.count; ++i)
+                    {
+                        uint32_t word = 0;
+                        if (!readWord(sections, address + static_cast<uint32_t>(4 * i), word))
+                        {
+                            return false;
+                        }
+                        if (static_cast<int>(i) == rule.callWord)
+                        {
+                            const uint32_t at = address + static_cast<uint32_t>(4 * i);
+                            const uint32_t target = ((at + 4u) & 0xF0000000u) | ((word & 0x03FFFFFFu) << 2);
+                            if ((word & 0xFC000000u) != rule.words[i] || target != callee->address)
+                            {
+                                return false;
+                            }
+                        }
+                        else if (word != rule.words[i])
+                        {
+                            return false;
+                        }
+                    }
+                    return true;
+                };
+                const auto insideMatch = [&](uint32_t address)
+                {
+                    return std::any_of(matches.begin(), matches.end(),
+                                       [&](const SceSymbolMatch &match)
+                                       { return address >= match.address && address - match.address < match.size; });
+                };
+
+                std::vector<uint32_t> found;
+                if (rule.before != nullptr)
+                {
+                    const SceSymbolMatch *after = byName(rule.before);
+                    const uint32_t bytes = static_cast<uint32_t>(4 * rule.count);
+                    if (after != nullptr && after->address >= bytes && wordsMatch(after->address - bytes) &&
+                        !insideMatch(after->address - bytes))
+                    {
+                        found.push_back(after->address - bytes);
+                    }
+                }
+                else
+                {
+                    uint32_t low = std::numeric_limits<uint32_t>::max(), high = 0;
+                    for (const SceSymbolMatch &match : matches)
+                    {
+                        if (match.library == rule.library)
+                        {
+                            low = std::min(low, match.address);
+                            high = std::max(high, match.address + match.size);
+                        }
+                    }
+                    if (rule.callee != nullptr)
+                    {
+                        // A call to a known function says enough: look everywhere.
+                        low = 0;
+                        high = std::numeric_limits<uint32_t>::max() - 64u;
+                        for (const Section &section : sections)
+                        {
+                            if (!section.isCode || section.data == nullptr)
+                                continue;
+                            for (uint32_t offset = 0; offset + 4u * rule.count <= section.size; offset += 4)
+                            {
+                                const uint32_t address = section.address + offset;
+                                if (wordsMatch(address) && !insideMatch(address))
+                                    found.push_back(address);
+                            }
+                        }
+                    }
+                    else if (low < high)
+                    {
+                        for (uint32_t address = low & ~3u; address < high; address += 4)
+                        {
+                            if (wordsMatch(address) && !insideMatch(address))
+                                found.push_back(address);
+                        }
+                    }
+                }
+                if (found.size() != 1)
+                {
+                    continue;
+                }
+                SceSymbolMatch match;
+                match.address = found.front();
+                match.size = static_cast<uint32_t>(4 * rule.count);
+                match.name = rule.name;
+                match.library = rule.library;
+                match.hash = "rule";
+                matches.push_back(std::move(match));
+            }
+            std::sort(matches.begin(), matches.end(),
+                      [](const SceSymbolMatch &a, const SceSymbolMatch &b) { return a.address < b.address; });
         }
     };
 

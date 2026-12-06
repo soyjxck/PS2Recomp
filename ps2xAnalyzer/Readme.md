@@ -32,6 +32,27 @@ Japanese set, and depends on samples that retained relocations. Treat the result
 high-confidence hint rather than a complete SDK catalog: it can miss SDK variants that
 were not present in the sampled games, and ambiguous matches are intentionally ignored.
 
+A match is taken in three passes, each only where it is unambiguous:
+
+1. matches with at least 256 bits that relocations do not touch;
+2. where two names share those bits, the names of the SDK versions most of the
+   first pass's matches are found in (`sceSifFreeIopHeap` was the 120-byte routine
+   before SDK 2.3; since then it is `sceSifFreeSysMemory`, and `sceSifFreeIopHeap`
+   a wrapper of it);
+3. shorter matches whose every call, as the database names it, is to a function
+   already matched under that name, repeated while more are found.
+
+Then a few library functions the database cannot tell apart or does not have at all
+(`sceMpegIsEnd`, `sceMpegIsRefBuffEmpty`, `sceMpegDelete`, `sceCdSearchFile`) are taken
+by their exact instructions next to functions of their library that were matched
+(`kShortRules` in `src/sce_symbol_scanner.cpp`). Left to the game's own code, libmpeg's
+accessors read the state of a decoder the runtime never creates.
+
+A game that runs the analyzer again after these passes came in gets more bindings than
+before (about twenty in each of Drakengard 1 and 2 and Ys V): look through them against
+its `sdk_exclude`, as some (`atan2`, `sqrt`, `log`, the `printf` family) take doubles in
+integer registers that the runtime's handlers read as floats.
+
 ### 4. Ghidra Integration
 1. Use the provided script: `ps2xRecomp/tools/ghidra/ExportPS2Functions.java`.
 2. Run it in Ghidra to export a CSV map of all functions.
