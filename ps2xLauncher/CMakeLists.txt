@@ -23,6 +23,7 @@ add_library(ps2_launcher STATIC
     src/install/install.cpp
     src/install/iso.cpp
     src/install/sha1.cpp
+    src/install/variant.cpp
     src/install/vcdiff.cpp
     src/ui/pick_posix.cpp
     src/ui/pick_win.cpp

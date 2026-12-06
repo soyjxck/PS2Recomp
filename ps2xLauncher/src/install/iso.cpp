@@ -99,18 +99,7 @@ namespace ps2x::launcher
                    static_cast<uint32_t>(p[3]) << 24;
         }
 
-        struct Image
-        {
-            std::ifstream file;
-
-            bool read(uint64_t offset, void *to, size_t size)
-            {
-                file.clear();
-                file.seekg(static_cast<std::streamoff>(offset));
-                file.read(static_cast<char *>(to), static_cast<std::streamsize>(size));
-                return static_cast<size_t>(file.gcount()) == size;
-            }
-        };
+        using Read = std::function<bool(uint64_t, void *, size_t)>;
 
         // "SLUS_213.73;1" -> "SLUS_213.73"
         std::string isoName(const uint8_t *p, size_t size)
@@ -141,7 +130,7 @@ namespace ps2x::launcher
             return true;
         }
 
-        bool walk(Image &image, uint32_t lba, uint32_t length, const std::string &prefix, std::vector<DiscFile> *out,
+        bool walk(const Read &read, uint32_t lba, uint32_t length, const std::string &prefix, std::vector<DiscFile> *out,
                   int depth, std::string *err)
         {
             if (depth > 16 || length > (64u << 20))
@@ -150,7 +139,7 @@ namespace ps2x::launcher
                 return false;
             }
             std::vector<uint8_t> directory(length);
-            if (!image.read(static_cast<uint64_t>(lba) * kSector, directory.data(), length))
+            if (!read(static_cast<uint64_t>(lba) * kSector, directory.data(), length))
             {
                 *err = tr("the disc image is cut short (an incomplete copy?)");
                 return false;
@@ -187,7 +176,7 @@ namespace ps2x::launcher
                 const std::string path = prefix.empty() ? name : prefix + "/" + name;
                 if (flags & 0x02)
                 {
-                    if (!walk(image, extent, size, path, out, depth + 1, err))
+                    if (!walk(read, extent, size, path, out, depth + 1, err))
                         return false;
                 }
                 else
@@ -204,44 +193,41 @@ namespace ps2x::launcher
 
         bool listImage(const fs::path &p, std::vector<DiscFile> *files, std::string *err)
         {
-            Image image;
-            image.file.open(p, std::ios::binary);
-            if (!image.file)
+            std::ifstream image(p, std::ios::binary);
+            if (!image)
             {
                 *err = tr("the disc image could not be opened");
                 return false;
             }
-            uint8_t descriptor[kSector];
-            for (uint32_t sector = 16; sector < 64; ++sector)
+            const Read read = [&image](uint64_t offset, void *to, size_t size)
             {
-                if (!image.read(static_cast<uint64_t>(sector) * kSector, descriptor, kSector) ||
-                    std::memcmp(descriptor + 1, "CD001", 5) != 0 || descriptor[0] == 255)
-                    break;
-                if (descriptor[0] != 1)
-                    continue;
-                const uint8_t *root = descriptor + 156;
-                if (!walk(image, le32(root + 2), le32(root + 10), "", files, 0, err))
+                image.clear();
+                image.seekg(static_cast<std::streamoff>(offset));
+                image.read(static_cast<char *>(to), static_cast<std::streamsize>(size));
+                return static_cast<size_t>(image.gcount()) == size;
+            };
+            if (!listIso(read, files, err))
+                return false;
+            // What the directory says must be in the file.
+            std::error_code ec;
+            const uint64_t length = fs::file_size(p, ec);
+            for (const DiscFile &file : *files)
+                if (!ec && file.offset + file.size > length)
+                {
+                    *err = trf("the disc image is cut short (an incomplete copy?): {1} runs past its end", file.path);
                     return false;
-                // What the directory says must be in the file.
-                std::error_code ec;
-                const uint64_t length = fs::file_size(p, ec);
-                for (const DiscFile &file : *files)
-                    if (!ec && file.offset + file.size > length)
-                    {
-                        *err = trf("the disc image is cut short (an incomplete copy?): {1} runs past its end", file.path);
-                        return false;
-                    }
-                return true;
-            }
-            *err = tr("this is not an ISO 9660 disc image (a .bin/.cue or compressed image has to be converted to "
-                      ".iso)");
-            return false;
+                }
+            return true;
         }
 
         // The folders the runtime and the installer keep beside the disc's
-        // files in an install: not part of the disc.
+        // files in an install, a variant's kept beside them among them
+        // (Game::discVariants): not part of the disc.
         bool ownFolder(const std::string &top)
         {
+            for (const DiscVariant &variant : game().discVariants)
+                if (*variant.folder && top == upper(variant.folder))
+                    return true;
             return top == "MC0" || top == "MC1" || top == "SETUP.PARTIAL";
         }
 
@@ -323,6 +309,44 @@ namespace ps2x::launcher
         }
     }
 
+    bool listIso(const std::function<bool(uint64_t, void *, size_t)> &read, std::vector<DiscFile> *files,
+                 std::string *err)
+    {
+        uint8_t descriptor[kSector];
+        for (uint32_t sector = 16; sector < 64; ++sector)
+        {
+            if (!read(static_cast<uint64_t>(sector) * kSector, descriptor, kSector) ||
+                std::memcmp(descriptor + 1, "CD001", 5) != 0 || descriptor[0] == 255)
+                break;
+            if (descriptor[0] != 1)
+                continue;
+            const uint8_t *root = descriptor + 156;
+            return walk(read, le32(root + 2), le32(root + 10), "", files, 0, err);
+        }
+        *err = tr("this is not an ISO 9660 disc image (a .bin/.cue or compressed image has to be converted to "
+                  ".iso)");
+        return false;
+    }
+
+    int variantOf(const std::vector<DiscFile> &files)
+    {
+        const std::vector<DiscVariant> &variants = game().discVariants;
+        for (size_t v = 0; v < variants.size(); ++v)
+        {
+            bool all = !variants[v].files.empty();
+            for (const VariantFile &wanted : variants[v].files)
+            {
+                const std::string path = upper(wanted.path);
+                const auto found = std::find_if(files.begin(), files.end(),
+                                                [&](const DiscFile &file) { return file.path == path; });
+                all = all && found != files.end() && found->size == wanted.size;
+            }
+            if (all)
+                return static_cast<int>(v);
+        }
+        return -1;
+    }
+
     bool readDiscFile(const Disc &disc, const std::string &path, std::vector<uint8_t> *out)
     {
         const DiscFile *file = find(disc, path);
@@ -385,11 +409,12 @@ namespace ps2x::launcher
                        wanted.bootFile, sha1);
             return false;
         }
+        disc->variant = variantOf(disc->files);
         return true;
     }
 
     bool copyDisc(const Disc &disc, const fs::path &dest, const std::function<bool(uint64_t, uint64_t)> &progress,
-                  std::string *err)
+                  std::string *err, std::map<std::string, std::string> *sha1s)
     {
         constexpr size_t kChunk = 4u << 20;
         std::error_code ec;
@@ -432,6 +457,7 @@ namespace ps2x::launcher
                 }
             }
             std::istream &in = disc.isImage ? static_cast<std::istream &>(image) : static_cast<std::istream &>(own);
+            Sha1 hash;
             for (uint64_t left = file.size; left != 0;)
             {
                 const size_t size = static_cast<size_t>(std::min<uint64_t>(left, kChunk));
@@ -442,6 +468,8 @@ namespace ps2x::launcher
                                         : trf("a read failed in {1}", file.path);
                     return false;
                 }
+                if (sha1s)
+                    hash.update(buffer.get(), size);
                 out.write(buffer.get(), static_cast<std::streamsize>(size));
                 if (!out)
                 {
@@ -462,6 +490,8 @@ namespace ps2x::launcher
                 *err = trf("a write failed for {1} (is the drive full?)", utf8(to));
                 return false;
             }
+            if (sha1s)
+                (*sha1s)[file.path] = hash.hex();
         }
         return true;
     }

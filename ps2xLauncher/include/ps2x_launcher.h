@@ -27,9 +27,11 @@
 //   program --play               the installed game at once, no launcher
 //   program --launcher           the launcher, whatever the settings say
 //   program --setup              the setup, even when the game is installed
-//   program --install <disc>     the same install from the command line
+//   program --install <disc> [<patch>]
+//                                the same install from the command line
 //                                (<disc>: the .iso, or the folder holding the
-//                                disc's files)
+//                                disc's files; <patch>: a patch of it the
+//                                game knows, Game::discVariants)
 //   program --prepare [--game=<disc>]
 //                                the same install for a launcher that runs it
 //                                with no window (RecompLauncher, Quiver
@@ -39,7 +41,11 @@
 //   program --check <disc>       says on stdout whether that .iso or folder
 //                                is the game's disc, by the setup's check,
 //                                and returns 0 if it is, else 1; nothing is
-//                                installed
+//                                installed (of a patch: whether the game
+//                                knows it)
+//   program --patch <patch> <file> <result>
+//                                applies a patch (an .xdelta: VCDIFF as
+//                                xdelta3 writes it) to a file, into a new one
 //   program <guest executable>   the runtime on that file, as it is: what the
 //                                test and recording scripts of a source tree do
 //
@@ -86,6 +92,60 @@ namespace ps2x::launcher
         const char *value = "";
     };
 
+    // A file of a variant of the game's disc (DiscVariant): its path on the
+    // disc, its size, by which the variant is told apart without reading
+    // it, and its SHA-1, checked as it is installed.
+    struct VariantFile
+    {
+        const char *path = ""; // "D_VOICE.BIN", from the disc's root, as the disc names it
+        uint64_t size = 0;
+        const char *sha1 = ""; // lowercase hex, or "" for none
+    };
+
+    // The patch that makes a variant out of the release's disc image, which
+    // a player brings: VCDIFF, as xdelta3 writes it. The setup applies it as
+    // it installs, and nothing of it ships with the port.
+    struct VariantPatch
+    {
+        const char *name = "";     // its file's name as published, which the setup looks for beside an image
+        uint64_t size = 0;         // its size, and
+        const char *headSha1 = ""; // the SHA-1 of its first megabyte: how it is known, cheaply
+        uint64_t imageSize = 0;    // the size of the release's image it applies to (a Redump image), and
+        const char *imageMd5 = ""; // that image's MD5, as Redump lists it, for the message that names it
+    };
+
+    // A version of the game's disc that the community made from the release
+    // the build was recompiled from: an undub, a translation. Its executable
+    // is the release's (Game::bootSha1), so the recompiled code runs it;
+    // files of its own (`files`, all of them) tell it apart. The setup
+    // installs it from a disc of it (an image or a folder) or from the
+    // release's image and its patch, and keeps it beside the release's files
+    // (in `folder`) or in their place, as the player chooses.
+    struct DiscVariant
+    {
+        // What it is, after "the": "undub v1.0a (Japanese voices)". In the
+        // player's language where the game's catalogue has it.
+        const char *name = "";
+        std::vector<VariantFile> files;
+        // Where its files go when it is kept beside the release's, inside
+        // the game's folder: "undub" for game/undub. The game gives them to
+        // the runtime as its disc overlay (runtime/ps2_disc_overlay.h) when
+        // its settings ask for them. "" for a variant that is only ever
+        // installed in the place of the release.
+        const char *folder = "";
+        // The setup's choice to keep the release's files beside it, as the
+        // player knows them ("Keep the English voices as well"); "" says it
+        // with the release's name.
+        const char *keepLabel = "";
+        // What the settings file is given once it is installed beside the
+        // release, so that the game plays it ("game.voices=japanese"), and
+        // the sentence that says how to go back ("Voices, on the Sound page
+        // of the settings, switches between the two."). "" for neither.
+        const char *setting = "";
+        const char *settingNote = "";
+        VariantPatch patch; // a patch with no name for none
+    };
+
     // An entry of the launcher's Credits panel: whose work it is, what it
     // does in the port, and its owner's line (who holds it, under which
     // licence). The last two may be "", and are shown in the player's
@@ -123,6 +183,10 @@ namespace ps2x::launcher
         const char *bootFile = ""; // "SLUS_213.73"
         const char *bootSha1 = ""; // lowercase hex
         double discGigabytes = 0;  // about how much space an install takes
+        // Versions of that disc the community made that the setup knows (an
+        // undub), each with the patch that makes it; none for a game that
+        // knows none, whose setup installs the release alone.
+        std::vector<DiscVariant> discVariants;
 
         // The accent, and the same lit up (a button under the pointer).
         Colour accent{196, 30, 45}, accentBright{222, 50, 64};

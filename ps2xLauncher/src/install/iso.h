@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -42,6 +43,7 @@ namespace ps2x::launcher
         fs::path source;
         std::vector<DiscFile> files;
         uint64_t total = 0;
+        int variant = -1; // which of Game::discVariants it is; -1 for none: the release
     };
 
     // List the disc and check it is the right one. On failure `err` is one
@@ -52,7 +54,19 @@ namespace ps2x::launcher
     bool readDiscFile(const Disc &disc, const std::string &path, std::vector<uint8_t> *out);
 
     // Copy the disc's files into `dest` (created). progress(done, total)
-    // returns false to cancel.
+    // returns false to cancel. With `sha1s`, each file's SHA-1 (lowercase
+    // hex) comes back in it by the file's path, made as it is copied.
     bool copyDisc(const Disc &disc, const fs::path &dest, const std::function<bool(uint64_t, uint64_t)> &progress,
-                  std::string *err);
+                  std::string *err, std::map<std::string, std::string> *sha1s = nullptr);
+
+    // The files of an ISO 9660 image read through `read` (an offset in the
+    // image, where to, how many bytes: false where it cannot): the primary
+    // volume's tree, as openDisc lists an image. False with `err` where it
+    // is not an image, or where a read failed.
+    bool listIso(const std::function<bool(uint64_t, void *, size_t)> &read, std::vector<DiscFile> *files,
+                 std::string *err);
+
+    // The variant of the game's disc whose files `files` has, all of them at
+    // their sizes (Game::discVariants); -1 for none.
+    int variantOf(const std::vector<DiscFile> &files);
 }

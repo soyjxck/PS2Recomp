@@ -288,15 +288,17 @@ namespace ps2x::launcher
                         "       %s --play               start the game at once, without the launcher\n"
                         "       %s --launcher           open the launcher\n"
                         "       %s --setup              open the setup\n"
-                        "       %s --install <disc>     install from an .iso or the folder holding the disc's files\n"
+                        "       %s --install <disc> [<patch>]\n"
+                        "       %*s                      install from an .iso or the folder holding the disc's files,\n"
+                        "       %*s                      and a patch of it the game knows (an undub's .xdelta)\n"
                         "       %s --prepare [--game=<disc>]   the same install for another launcher: no window,\n"
                         "       %*s                      its progress as lines\n"
                         "       %s --check <disc>       say whether an .iso or a folder is the game's disc\n"
                         "       %s --patch <patch> <file> <result>\n"
                         "       %*s                      apply a patch (.xdelta, VCDIFF) to a file, into a new one\n"
                         "       %s <guest executable>   run the runtime on that file\n",
-                        program, pad, "", program, program, program, program, program, pad, "", program, program, pad, "",
-                        program);
+                        program, pad, "", program, program, program, program, pad, "", pad, "", program, pad, "", program,
+                        program, pad, "", program);
             return 1;
         }
 
@@ -407,7 +409,9 @@ namespace ps2x::launcher
         if (first == "--install" || first == "--prepare" || first == "--check" || first == "--patch")
             consoleInUtf8();
         if (first == "--install")
-            return args.size() == 2 ? installCli(base, pathFromUtf8(args[1])) : usage();
+            return args.size() == 2 || args.size() == 3
+                       ? installCli(base, pathFromUtf8(args[1]), args.size() == 3 ? pathFromUtf8(args[2]) : fs::path())
+                       : usage();
         if (first == "--prepare")
             return prepareForLauncher(base, std::vector<std::string>(args.begin() + 1, args.end()));
         if (first == "--check")

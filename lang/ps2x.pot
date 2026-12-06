@@ -32,6 +32,15 @@ msgstr ""
 msgid "folder"
 msgstr ""
 
+#. A disc of a version the community made, on the command line: the game's name, its region, its serial, "disc image" or "folder", what version ("the undub v1.0a (Japanese voices)") and how much installing it writes.
+#: ps2xLauncher/src/install/install.cpp
+msgid "{1} ({2}) {3}, {4}: {5} ({6} GB to install)"
+msgstr ""
+
+#: ps2xLauncher/src/install/install.cpp
+msgid "{1} ({2}) {3}, {4}: {5}"
+msgstr ""
+
 #. A disc that was checked, on the command line: the game's name, its region, its serial, "disc image" or "folder", and how much installing it writes.
 #: ps2xLauncher/src/install/install.cpp
 msgid "{1} ({2}) {3}, {4} ({5} GB to install)"
@@ -61,6 +70,15 @@ msgstr ""
 msgid "the copy in {1} does not check out (a failing drive?)"
 msgstr ""
 
+#. A step of the install: the patch a player added (an undub) is applied to their disc image.
+#: ps2xLauncher/src/install/install.cpp
+msgid "Applying the patch"
+msgstr ""
+
+#: ps2xLauncher/src/install/install.cpp
+msgid "the disc's {1} is not {2}'s (SHA-1 {3}): a damaged or another copy"
+msgstr ""
+
 #: ps2xLauncher/src/install/install.cpp
 msgid "installing {1} GB into {2} ({3} GB free)"
 msgstr ""
@@ -75,6 +93,15 @@ msgstr ""
 
 #: ps2xLauncher/src/install/install.cpp
 msgid "installed"
+msgstr ""
+
+#: ps2xLauncher/src/install/install.cpp
+msgid "the game plays {1} from now on"
+msgstr ""
+
+#. What --check says of a patch: "the patch that makes the undub v1.0a (Japanese voices) from the US disc's image".
+#: ps2xLauncher/src/install/install.cpp
+msgid "the patch that makes {1} from the {2} disc's image"
 msgstr ""
 
 #: ps2xLauncher/src/install/install.cpp
@@ -121,7 +148,7 @@ msgstr ""
 msgid "the disc image has a file whose name is not one a PlayStation 2 disc has"
 msgstr ""
 
-#: ps2xLauncher/src/install/iso.cpp
+#: ps2xLauncher/src/install/iso.cpp ps2xLauncher/src/install/variant.cpp
 msgid "the disc image could not be opened"
 msgstr ""
 
@@ -130,15 +157,15 @@ msgid "the disc image is cut short (an incomplete copy?): {1} runs past its end"
 msgstr ""
 
 #: ps2xLauncher/src/install/iso.cpp
-msgid "this is not an ISO 9660 disc image (a .bin/.cue or compressed image has to be converted to .iso)"
-msgstr ""
-
-#: ps2xLauncher/src/install/iso.cpp
 msgid "there is no SYSTEM.CNF in this folder: choose the folder that holds the disc's files"
 msgstr ""
 
 #: ps2xLauncher/src/install/iso.cpp
 msgid "the folder could not be read: {1}"
+msgstr ""
+
+#: ps2xLauncher/src/install/iso.cpp
+msgid "this is not an ISO 9660 disc image (a .bin/.cue or compressed image has to be converted to .iso)"
 msgstr ""
 
 #: ps2xLauncher/src/install/iso.cpp
@@ -161,7 +188,7 @@ msgstr ""
 msgid "this disc's {1} is not the one this build was made from (SHA-1 {2}): another pressing, or a damaged or modified copy"
 msgstr ""
 
-#: ps2xLauncher/src/install/iso.cpp ps2xLauncher/src/install/vcdiff.cpp
+#: ps2xLauncher/src/install/iso.cpp ps2xLauncher/src/install/variant.cpp ps2xLauncher/src/install/vcdiff.cpp
 msgid "could not write {1}"
 msgstr ""
 
@@ -177,8 +204,66 @@ msgstr ""
 msgid "a read failed in {1}"
 msgstr ""
 
-#: ps2xLauncher/src/install/iso.cpp ps2xLauncher/src/install/vcdiff.cpp
+#: ps2xLauncher/src/install/iso.cpp ps2xLauncher/src/install/variant.cpp ps2xLauncher/src/install/vcdiff.cpp
 msgid "a write failed for {1} (is the drive full?)"
+msgstr ""
+
+#: ps2xLauncher/src/install/variant.cpp
+msgid "what the patch makes is not a disc image: {1}"
+msgstr ""
+
+#: ps2xLauncher/src/install/variant.cpp
+msgid "what the patch makes has its folders where the setup does not look for them: apply the patch with xdelta3 and add the image it makes"
+msgstr ""
+
+#: ps2xLauncher/src/install/variant.cpp
+msgid "what the patch makes is not a disc image"
+msgstr ""
+
+#: ps2xLauncher/src/install/variant.cpp
+msgid "the patch made a {1} that is not {2}'s (SHA-1 {3}): the patch or the image it was applied to is not the one it is to be"
+msgstr ""
+
+#: ps2xLauncher/src/install/variant.cpp
+msgid "what the patch makes is not {1}: its {2} is not there, or not at its size"
+msgstr ""
+
+#: ps2xLauncher/src/install/variant.cpp
+msgid "what the patch makes has no {1}"
+msgstr ""
+
+#: ps2xLauncher/src/install/variant.cpp
+msgid "the patch's result came out of order"
+msgstr ""
+
+#. A version of the game's disc the community made: "the undub v1.0a (Japanese voices)".
+#: ps2xLauncher/src/install/variant.cpp
+msgid "the {1}"
+msgstr ""
+
+#. The game's disc as it was released: "the US release".
+#: ps2xLauncher/src/install/variant.cpp
+msgid "the {1} release"
+msgstr ""
+
+#: ps2xLauncher/src/install/variant.cpp
+msgid "this is a patch, and {1} takes none"
+msgstr ""
+
+#: ps2xLauncher/src/install/variant.cpp
+msgid "this is a patch, but not one {1} knows: it takes {2}"
+msgstr ""
+
+#: ps2xLauncher/src/install/variant.cpp
+msgid "the disc added is {1} already: the patch is not needed"
+msgstr ""
+
+#: ps2xLauncher/src/install/variant.cpp
+msgid "the patch is applied to the {1} disc's image, the .iso it was made for, not to a folder: add the .iso"
+msgstr ""
+
+#: ps2xLauncher/src/install/variant.cpp
+msgid "the patch applies to the Redump image of the {1} disc ({2} bytes, MD5 {3}), and this image is another copy of it ({4} bytes): use one that is that image"
 msgstr ""
 
 #: ps2xLauncher/src/install/vcdiff.cpp
@@ -599,6 +684,15 @@ msgstr ""
 msgid "The folder that holds the disc's files"
 msgstr ""
 
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Add the {1} disc's image too: the patch is applied to it."
+msgstr ""
+
+#. What is installed: "the US release, with the undub v1.0a (Japanese voices) beside it".
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "{1}, with {2} beside it"
+msgstr ""
+
 #. While a file that was added is looked at; dots follow it.
 #: ps2xLauncher/src/ui/setup.cpp
 msgid "Checking"
@@ -616,8 +710,26 @@ msgstr ""
 msgid "Added"
 msgstr ""
 
+#. What is installed, on the Game Files page: "Installed: the US release."
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Installed: {1}."
+msgstr ""
+
 #: ps2xLauncher/src/ui/setup.cpp
 msgid "Required"
+msgstr ""
+
+#. A line of the setup's first page: something it can install besides the game, "Optional: the undub v1.0a (Japanese voices)".
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Optional: {1}"
+msgstr ""
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Its patch, {1}, added with the disc's image; or the image the patch makes, in the place of the disc."
+msgstr ""
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Optional"
 msgstr ""
 
 #: ps2xLauncher/src/ui/setup.cpp
@@ -643,6 +755,10 @@ msgstr ""
 
 #: ps2xLauncher/src/ui/setup.cpp
 msgid "Nothing is changed in what you add. Your saves are kept if you install again."
+msgstr ""
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "To add {1}, add the {2} disc's image and the patch on the next page: the patch is applied to the whole image, which is needed again for it."
 msgstr ""
 
 #. A folder's path follows, as it does "Installing to ", "From ", "To " and "In ".
@@ -691,6 +807,31 @@ msgid "A file or folder can also be dropped onto this window."
 msgstr ""
 
 #: ps2xLauncher/src/ui/setup.cpp
+msgid "Patch"
+msgstr ""
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Not usable"
+msgstr ""
+
+#. Under the patch added: "It makes the undub v1.0a (Japanese voices) as the game is installed."
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "It makes {1} as the game is installed."
+msgstr ""
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Found beside the disc image."
+msgstr ""
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Remove Patch"
+msgstr ""
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "For {1}, add its patch as well, {2}, or add the image it makes in the place of the disc."
+msgstr ""
+
+#: ps2xLauncher/src/ui/setup.cpp
 msgid "The game is installed, and no disc has been added to install it again."
 msgstr ""
 
@@ -699,11 +840,28 @@ msgid "Add the game disc first."
 msgstr ""
 
 #: ps2xLauncher/src/ui/setup.cpp
+msgid "beside the game"
+msgstr ""
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "as the game"
+msgstr ""
+
+#: ps2xLauncher/src/ui/setup.cpp
 msgid "From "
 msgstr ""
 
 #: ps2xLauncher/src/ui/setup.cpp
+msgid "With "
+msgstr ""
+
+#: ps2xLauncher/src/ui/setup.cpp
 msgid "To "
+msgstr ""
+
+#. The choice to keep the game's release beside a variant of it.
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Keep {1} as well"
 msgstr ""
 
 #: ps2xLauncher/src/ui/setup.cpp
@@ -716,6 +874,10 @@ msgstr ""
 
 #: ps2xLauncher/src/ui/setup.cpp
 msgid "Not enough space. Free {1} and come back."
+msgstr ""
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "The installed game stays as it is, and {1} is put beside it."
 msgstr ""
 
 #: ps2xLauncher/src/ui/setup.cpp
@@ -736,6 +898,10 @@ msgid "In "
 msgstr ""
 
 #: ps2xLauncher/src/ui/setup.cpp
+msgid "The game plays {1} from now on."
+msgstr ""
+
+#: ps2xLauncher/src/ui/setup.cpp
 msgid "From now on the game opens on its launcher: Play, the settings and the game's files."
 msgstr ""
 
@@ -745,6 +911,10 @@ msgstr ""
 
 #: ps2xLauncher/src/ui/setup.cpp
 msgid "What was being copied has been removed."
+msgstr ""
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "Added, with a patch"
 msgstr ""
 
 #: ps2xLauncher/src/ui/setup.cpp
@@ -830,6 +1000,10 @@ msgstr ""
 
 #: ps2xLauncher/src/ui/setup.cpp ps2xLauncher/src/update/update.cpp
 msgid "Installing"
+msgstr ""
+
+#: ps2xLauncher/src/ui/setup.cpp
+msgid "The disc's files are copied and the patch is applied; this takes a few minutes."
 msgstr ""
 
 #: ps2xLauncher/src/ui/setup.cpp

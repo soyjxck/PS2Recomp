@@ -1,7 +1,10 @@
 // The setup's pages (install/install.h does the work). The player adds their
 // disc - an .iso, or the folder holding its files, picked or dropped on the
 // window - it is checked as it is added, and a light shows what is still
-// needed.
+// needed. Where the game knows variants of its disc (Game::discVariants: an
+// undub), a disc of one is said to be one, and a patch that makes one (an
+// .xdelta) is taken with the release's image, added or found beside it: the
+// variant is then installed beside the release's files, or in their place.
 //
 //   Welcome -> Game Disc -> Install (space check) -> Installing -> Done / Failed
 //
@@ -11,7 +14,9 @@
 // new install the first thing it asks is which (ui/pages.h, LanguagePage).
 //
 // Tests: <ENVIRONMENT>_SETUP_ADD=<path> adds a file or folder as the buttons
-// would; <ENVIRONMENT>_SETUP_AUTO=<n> presses the primary button of the next n
+// would (several, separated as PATH separates folders);
+// <ENVIRONMENT>_SETUP_KEEP=0 keeps no release's files beside a variant;
+// <ENVIRONMENT>_SETUP_AUTO=<n> presses the primary button of the next n
 // pages; with <ENVIRONMENT>_SETUP_GRAB=<prefix> every page is saved as
 // <prefix>_<n>.png. With <ENVIRONMENT>_LAUNCHER_AUTO=quit as well, the page an
 // install ends on is closed once it has been saved: the launcher it closes to
@@ -21,6 +26,7 @@
 #include "game.h"
 #include "install/install.h"
 #include "runtime/ps2_lang.h"
+#include "runtime/ps2_settings_store.h"
 
 #include <algorithm>
 #include <atomic>
@@ -62,11 +68,22 @@ namespace ps2x::launcher
             const double openedAt = ImGui::GetTime();
             Status have;
             Source disc;                    // what the player added
+            Patch patch;                    // a patch that makes a variant of it, added or found beside it
+            bool patchFound = false;        // found beside the disc image, not added
+            bool keepRelease = true;        // a variant goes beside the release's files, not in their place
+            bool selected = false;          // the install gave the settings the variant it put beside the release
             std::vector<std::string> notes; // why the last files added were refused
+            // What a file added came to: a disc, a patch, or why neither.
+            struct Added
+            {
+                Source source;
+                Patch patch, beside;
+                std::string err;
+            };
             struct Check
             {
                 fs::path path;
-                std::future<std::pair<Source, std::string>> result;
+                std::future<Added> result;
             };
             std::vector<Check> checks; // files being recognised
             char typed[1024] = "";     // the path field, where there is no picker
@@ -92,8 +109,28 @@ namespace ps2x::launcher
                     autoLeft = std::atoi(count);
                 if (const char *prefix = environment("SETUP_GRAB"))
                     grab = prefix;
-                if (const char *path = environment("SETUP_ADD"))
-                    add({pathFromUtf8(path)});
+                if (const char *keep = environment("SETUP_KEEP"))
+                    keepRelease = std::strcmp(keep, "0") != 0;
+                if (const char *paths = environment("SETUP_ADD"))
+                {
+#if defined(_WIN32)
+                    const char separator = ';';
+#else
+                    const char separator = ':';
+#endif
+                    std::vector<fs::path> list;
+                    std::string text = paths;
+                    for (size_t start = 0; start <= text.size();)
+                    {
+                        size_t end = text.find(separator, start);
+                        if (end == std::string::npos)
+                            end = text.size();
+                        if (end > start)
+                            list.push_back(pathFromUtf8(text.substr(start, end - start)));
+                        start = end + 1;
+                    }
+                    add(list);
+                }
                 if (const char *automatic = environment("LAUNCHER_AUTO"))
                     closeWhenDone = std::strcmp(automatic, "quit") == 0;
             }
@@ -127,19 +164,28 @@ namespace ps2x::launcher
                 for (const fs::path &path : paths)
                     checks.push_back({path, std::async(std::launch::async, [path]
                                                        {
-                                                           Source source;
-                                                           std::string err;
+                                                           Added added;
                                                            try
                                                            {
-                                                               if (!identify(path, &source, &err))
-                                                                   source = Source();
+                                                               if (looksLikePatch(path))
+                                                               {
+                                                                   if (!identifyPatch(path, &added.patch, &added.err))
+                                                                       added.patch = Patch();
+                                                               }
+                                                               else if (identify(path, &added.source, &added.err))
+                                                               {
+                                                                   if (added.source.image && added.source.variant < 0)
+                                                                       patchBeside(path, &added.beside);
+                                                               }
+                                                               else
+                                                                   added.source = Source();
                                                            }
                                                            catch (const std::exception &thrown)
                                                            {
-                                                               source = Source();
-                                                               err = thrown.what();
+                                                               added = Added();
+                                                               added.err = thrown.what();
                                                            }
-                                                           return std::make_pair(source, err);
+                                                           return added;
                                                        })});
             }
 
@@ -152,12 +198,26 @@ namespace ps2x::launcher
                         ++i;
                         continue;
                     }
-                    auto [source, err] = checks[i].result.get();
+                    Added added = checks[i].result.get();
                     const fs::path &path = checks[i].path;
-                    if (source.set())
-                        disc = source;
+                    if (added.patch.set())
+                    {
+                        patch = added.patch;
+                        patchFound = false;
+                    }
+                    else if (added.source.set())
+                    {
+                        disc = added.source;
+                        if (disc.variant >= 0)
+                            patch = Patch(); // a disc of the variant needs no patch
+                        else if (added.beside.set() && (!patch.set() || patchFound))
+                        {
+                            patch = added.beside;
+                            patchFound = true;
+                        }
+                    }
                     else
-                        notes.push_back(utf8(path.filename().empty() ? path : path.filename()) + ": " + err);
+                        notes.push_back(utf8(path.filename().empty() ? path : path.filename()) + ": " + added.err);
                     checks.erase(checks.begin() + static_cast<std::ptrdiff_t>(i));
                 }
             }
@@ -186,10 +246,68 @@ namespace ps2x::launcher
                 forgetInput();
             }
 
+            // What the install writes, about: the disc added, with or
+            // without the release's files a variant goes beside.
+            uint64_t needed() const { return installBytes(have, disc, patch, keepRelease); }
+
             uint64_t spaceShort() const // how many bytes the drive lacks for the disc added; 0 when it has room
             {
                 const uint64_t space = freeBytes(base);
-                return space != 0 && disc.bytes > space ? disc.bytes - space : 0;
+                return space != 0 && needed() > space ? needed() - space : 0;
+            }
+
+            // Can the disc added, with the patch if one is, be installed? `why` says what is wrong.
+            bool installable(std::string *why = nullptr) const
+            {
+                std::string ignored;
+                if (!disc.set())
+                {
+                    if (why && patch.set())
+                        *why = trf("Add the {1} disc's image too: the patch is applied to it.", game().release);
+                    return false;
+                }
+                return !patch.set() || patchApplies(disc, patch, why ? why : &ignored);
+            }
+
+            // The variant the install puts in, -1 for none.
+            int variantIn() const { return patch.set() ? patch.variant : disc.variant; }
+
+            // Does the game know variants of its disc? Without, the pages
+            // say nothing of them, as they did before there were any.
+            static bool variantsKnown() { return !game().discVariants.empty(); }
+
+            // " · the US release" after what a disc is, where the game knows variants.
+            static std::string variantNote(int variant)
+            {
+                return variantsKnown() ? " \xC2\xB7 " + variantName(variant) : std::string();
+            }
+
+            // "the US release", "the US release, with the undub v1.0a (Japanese voices) beside it"
+            std::string installedText() const
+            {
+                std::string text = variantName(have.variant);
+                for (const int variant : have.beside)
+                    // TRANSLATORS: What is installed: "the US release, with the undub v1.0a (Japanese voices) beside it".
+                    text = trf("{1}, with {2} beside it", text, variantName(variant));
+                return text;
+            }
+
+            // A choice that is on or off: the whole line is pressed to change it.
+            void toggleRow(const char *id, bool *on, const char *text)
+            {
+                const ImVec2 at = ImGui::GetCursorScreenPos();
+                ImGui::PushID(id);
+                const bool pressed = hit("##toggle", ImVec2(std::max(px(40), ImGui::GetContentRegionAvail().x), px(24))) &&
+                                     cooldown == 0;
+                const bool hot = hotItem();
+                ImGui::PopID();
+                if (pressed)
+                    *on = !*on;
+                const ImVec2 after = ImGui::GetCursorScreenPos();
+                ImGui::SetCursorScreenPos(at);
+                listRow(*on ? kTickMark : kRingMark, *on ? kOk : kFaint, text, hot ? kText : alpha(kText, 0.85f), nullptr,
+                        kFaint, F.medium, 15);
+                ImGui::SetCursorScreenPos(after);
             }
 
             // ---- pieces --------------------------------------------------
@@ -240,13 +358,37 @@ namespace ps2x::launcher
                 if (disc.set())
                     needRow(tr("The game disc"), discAbout.c_str(), tr("Added"), kOk);
                 else if (have.disc)
-                    needRow(tr("The game disc"), discAbout.c_str(), tr("Installed"), kOk);
+                {
+                    // TRANSLATORS: What is installed, on the Game Files page: "Installed: the US release."
+                    const std::string about = variantsKnown() ? trf("Installed: {1}.", installedText()) : discAbout;
+                    needRow(tr("The game disc"), about.c_str(), tr("Installed"), kOk);
+                }
                 else
                     needRow(tr("The game disc"), discAbout.c_str(), tr("Required"), kWarn);
+                // Each variant the game knows a patch of, optional.
+                for (size_t v = 0; v < g.discVariants.size(); ++v)
+                {
+                    const DiscVariant &variant = g.discVariants[v];
+                    if (!*variant.patch.name)
+                        continue;
+                    const int index = static_cast<int>(v);
+                    const bool there = have.variant == index ||
+                                       std::find(have.beside.begin(), have.beside.end(), index) != have.beside.end();
+                    // TRANSLATORS: A line of the setup's first page: something it can install besides the game,
+                    // "Optional: the undub v1.0a (Japanese voices)".
+                    const std::string name = trf("Optional: {1}", variantName(index));
+                    const std::string about =
+                        trf("Its patch, {1}, added with the disc's image; or the image the patch makes, in the place of "
+                            "the disc.",
+                            variant.patch.name);
+                    needRow(name.c_str(), about.c_str(),
+                            patch.variant == index || disc.variant == index ? tr("Added") : there ? tr("Installed") : tr("Optional"),
+                            patch.variant == index || disc.variant == index || there ? kOk : kFaint);
+                }
                 if (!have.ready() || disc.set())
                 {
                     const uint64_t space = freeBytes(base);
-                    const uint64_t need = disc.set() ? disc.bytes : static_cast<uint64_t>(g.discGigabytes * 1073741824.0);
+                    const uint64_t need = disc.set() ? needed() : static_cast<uint64_t>(g.discGigabytes * 1073741824.0);
                     char gigabytes[32];
                     std::snprintf(gigabytes, sizeof(gigabytes), "%.1f", static_cast<double>(need) / 1073741824.0);
                     const std::string about = trf("About {1} GB on the drive the game is installed to.", gigabytes);
@@ -259,6 +401,15 @@ namespace ps2x::launcher
                      have.ready()
                          ? tr("Add the disc on the next page to install the game afresh. Your saves and settings are kept.")
                          : tr("Nothing is changed in what you add. Your saves are kept if you install again."));
+                // A variant added later is made from the whole image: say so where one can be.
+                for (size_t v = 0; have.ready() && v < g.discVariants.size(); ++v)
+                    if (*g.discVariants[v].patch.name && have.variant != static_cast<int>(v) &&
+                        std::find(have.beside.begin(), have.beside.end(), static_cast<int>(v)) == have.beside.end())
+                        para(F.regular, 13, kDim,
+                             trf("To add {1}, add the {2} disc's image and the patch on the next page: the patch is "
+                                 "applied to the whole image, which is needed again for it.",
+                                 variantName(static_cast<int>(v)), g.release)
+                                 .c_str());
                 ImGui::Dummy(ImVec2(0, px(2)));
                 // TRANSLATORS: A folder's path follows, as it does "Installing to ", "From ", "To " and "In ".
                 pathLine(F.regular, 13, kFaint, have.ready() ? tr("Installed in ") : tr("Installing to "), base);
@@ -276,7 +427,8 @@ namespace ps2x::launcher
                 {
                     pathLine(F.regular, 13, alpha(kText, 0.82f), "", disc.path);
                     para(F.regular, 13, kFaint,
-                         (std::string(disc.image ? tr("Disc image") : tr("Disc folder")) + " \xC2\xB7 " + sizeText(disc.bytes))
+                         (std::string(disc.image ? tr("Disc image") : tr("Disc folder")) + " \xC2\xB7 " + sizeText(disc.bytes) +
+                          variantNote(disc.variant))
                              .c_str());
                 }
                 else if (have.disc)
@@ -291,8 +443,51 @@ namespace ps2x::launcher
                                                    g.bootFile))
                              .c_str());
                 cardEnd();
+                patchCard();
                 statusLines();
                 para(F.regular, 13, kFaint, tr("A file or folder can also be dropped onto this window."));
+            }
+
+            // The patch: what it makes, and whether it can be applied to the disc added.
+            void patchCard()
+            {
+                const Game &g = game();
+                const bool any = std::any_of(g.discVariants.begin(), g.discVariants.end(),
+                                             [](const DiscVariant &variant) { return *variant.patch.name != '\0'; });
+                if (!any || disc.variant >= 0)
+                    return;
+                ImGui::Dummy(ImVec2(0, px(6)));
+                cardBegin();
+                std::string why;
+                const bool ok = installable(&why);
+                cardTitle(tr("Patch"), patch.set() ? (ok ? tr("Added") : tr("Not usable")) : tr("Optional"),
+                          patch.set() ? (ok ? kOk : kWarn) : kFaint);
+                if (patch.set())
+                {
+                    pathLine(F.regular, 13, alpha(kText, 0.82f), "", patch.path);
+                    // TRANSLATORS: Under the patch added: "It makes the undub v1.0a (Japanese voices) as the game is installed."
+                    para(F.regular, 13, kFaint,
+                         (trf("It makes {1} as the game is installed.", variantName(patch.variant)) +
+                          (patchFound ? std::string(" ") + tr("Found beside the disc image.") : std::string()))
+                             .c_str());
+                    if (!ok && !why.empty())
+                        para(F.regular, 13, disc.set() ? kErr : kWarn, why.c_str());
+                    ImGui::Dummy(ImVec2(0, px(2)));
+                    if (button(tr("Remove Patch"), 0))
+                    {
+                        patch = Patch();
+                        patchFound = false;
+                    }
+                }
+                else
+                    for (size_t v = 0; v < g.discVariants.size(); ++v)
+                        if (*g.discVariants[v].patch.name)
+                            para(F.regular, 13, alpha(kText, 0.82f),
+                                 trf("For {1}, add its patch as well, {2}, or add the image it makes in the place of the "
+                                     "disc.",
+                                     variantName(static_cast<int>(v)), g.discVariants[v].patch.name)
+                                     .c_str());
+                cardEnd();
             }
 
             void pageConfirm()
@@ -304,20 +499,54 @@ namespace ps2x::launcher
                                       : tr("Add the game disc first."));
                     return;
                 }
+                const int variant = variantIn();
+                const bool canKeep = canKeepRelease(have, disc, patch);
+                const bool beside = canKeep && keepRelease;
+                const bool onlyVariant = beside && have.disc && have.variant < 0;
                 cardBegin();
-                listRow(kDotMark, kOk, tr("Game disc"), kText, sizeText(disc.bytes).c_str(), kFaint, F.medium, 15);
+                if (!onlyVariant)
+                    listRow(kDotMark, kOk, tr("Game disc"), kText,
+                            variantsKnown() ? (variantName(patch.set() ? -1 : disc.variant) + " \xC2\xB7 " + sizeText(disc.bytes)).c_str()
+                                            : sizeText(disc.bytes).c_str(),
+                            kFaint, F.medium, 15);
+                if (variant >= 0 && (patch.set() || beside))
+                    listRow(kDotMark, kOk, variantName(variant).c_str(), kText,
+                            (std::string(beside ? tr("beside the game") : tr("as the game")) + " \xC2\xB7 " +
+                             sizeText(variantBytes(variant)))
+                                .c_str(),
+                            kFaint, F.medium, 15);
                 ImGui::Dummy(ImVec2(0, px(2)));
                 pathLine(F.regular, 13, kDim, tr("From "), disc.path);
+                if (patch.set())
+                    pathLine(F.regular, 13, kDim, tr("With "), patch.path);
                 pathLine(F.regular, 13, kDim, tr("To "), base);
                 cardEnd();
+                if (canKeep)
+                {
+                    const DiscVariant &described = game().discVariants[static_cast<size_t>(variant)];
+                    const std::string label =
+                        *described.keepLabel ? std::string(tr(described.keepLabel))
+                                             // TRANSLATORS: The choice to keep the game's release beside a variant of it.
+                                             : trf("Keep {1} as well", variantName(-1));
+                    ImGui::Dummy(ImVec2(0, px(2)));
+                    toggleRow("keep", &keepRelease, label.c_str());
+                    if (*described.settingNote)
+                        para(F.regular, 13, kFaint, tr(described.settingNote));
+                }
                 const uint64_t space = freeBytes(base);
                 para(F.regular, 13, kFaint,
-                     (space ? trf("Needs {1}; {2} free on the drive.", sizeText(disc.bytes), sizeText(space))
-                            : trf("Needs {1}.", sizeText(disc.bytes)))
+                     (space ? trf("Needs {1}; {2} free on the drive.", sizeText(needed()), sizeText(space))
+                            : trf("Needs {1}.", sizeText(needed())))
                          .c_str());
                 if (const uint64_t lacking = spaceShort())
                     para(F.medium, 14, kErr, trf("Not enough space. Free {1} and come back.", sizeText(lacking)).c_str());
-                if (have.ready())
+                std::string why;
+                if (!installable(&why) && !why.empty())
+                    para(F.medium, 14, kErr, why.c_str());
+                if (onlyVariant)
+                    para(F.regular, 13, kFaint,
+                         trf("The installed game stays as it is, and {1} is put beside it.", variantName(variant)).c_str());
+                else if (have.ready())
                     para(F.regular, 13, kFaint, tr("The installed game is replaced. Your saves and settings are kept."));
                 statusLines();
             }
@@ -350,10 +579,19 @@ namespace ps2x::launcher
             void pageDone()
             {
                 cardBegin();
-                listRow(kTickMark, kOk, tr("The game"), kText, nullptr, kFaint, F.medium, 15);
+                listRow(kTickMark, kOk, tr("The game"), kText, variantsKnown() ? installedText().c_str() : nullptr, kFaint,
+                        F.medium, 15);
                 ImGui::Dummy(ImVec2(0, px(2)));
                 pathLine(F.regular, 13, kDim, tr("In "), base);
                 cardEnd();
+                if (selected && !have.beside.empty())
+                {
+                    const DiscVariant &described = game().discVariants[static_cast<size_t>(have.beside.back())];
+                    para(F.regular, 14, alpha(kText, 0.82f),
+                         (trf("The game plays {1} from now on.", variantName(have.beside.back())) +
+                          (*described.settingNote ? std::string(" ") + tr(described.settingNote) : std::string()))
+                             .c_str());
+                }
                 para(F.regular, 14, alpha(kText, 0.82f),
                      tr("From now on the game opens on its launcher: Play, the settings and the game's files."));
             }
@@ -382,13 +620,15 @@ namespace ps2x::launcher
                 }
                 started = std::chrono::steady_clock::now();
                 const Source source = disc;
-                worker = std::thread([this, source]
+                const Patch patchNow = patch;
+                const bool keepNow = keepRelease;
+                worker = std::thread([this, source, patchNow, keepNow]
                                      {
                                          std::string err;
                                          try
                                          {
                                              ok = install(
-                                                 base, source,
+                                                 base, source, patchNow, keepNow,
                                                  [this](uint64_t d, uint64_t t, const std::string &stepNow)
                                                  {
                                                      done = d;
@@ -420,7 +660,10 @@ namespace ps2x::launcher
             {
                 switch (of)
                 {
-                case Step::Disc: return disc.set() ? tr("Added") : have.disc ? tr("Installed") : tr("The disc is needed");
+                case Step::Disc:
+                    return disc.set() ? (patch.set() ? tr("Added, with a patch") : tr("Added"))
+                           : have.disc ? tr("Installed")
+                                       : tr("The disc is needed");
                 case Step::Confirm:
                     if (step == Step::Installing)
                     {
@@ -617,7 +860,7 @@ namespace ps2x::launcher
                 case Step::Disc:
                     switch (choose(y, right,
                                    {{.label = tr("Back"), .back = true},
-                                    {.label = tr("Next"), .primary = true, .enabled = disc.set() && !busy}}))
+                                    {.label = tr("Next"), .primary = true, .enabled = installable() && !busy}}))
                     {
                     case 0: go(Step::Welcome); break;
                     case 1: go(Step::Confirm); break;
@@ -628,7 +871,7 @@ namespace ps2x::launcher
                                    {{.label = tr("Back"), .back = true},
                                     {.label = tr("Install"),
                                      .primary = true,
-                                     .enabled = disc.set() && !busy && spaceShort() == 0}}))
+                                     .enabled = installable() && !busy && spaceShort() == 0}}))
                     {
                     case 0: go(Step::Disc); break;
                     case 1: startInstall(); break;
@@ -679,7 +922,9 @@ namespace ps2x::launcher
                 case Step::Confirm:
                     return {trc("heading", "Install"), disc.set() ? tr("Ready to install.") : tr("Nothing new to install.")};
                 case Step::Installing:
-                    return {tr("Installing"), tr("The disc's files are copied; this takes a few minutes.")};
+                    return {tr("Installing"), patch.set() ? tr("The disc's files are copied and the patch is applied; this "
+                                                               "takes a few minutes.")
+                                                          : tr("The disc's files are copied; this takes a few minutes.")};
                 case Step::Done: return {tr("Installed"), trf("{1} is ready to play.", gameName())};
                 case Step::Failed:
                     if (cancel)
@@ -701,10 +946,16 @@ namespace ps2x::launcher
                 if (step == Step::Installing && finished)
                 {
                     worker.join();
+                    const int variant = variantIn();
                     have = installed(base);
                     if (ok)
                     {
+                        selected = variant >= 0 &&
+                                   std::find(have.beside.begin(), have.beside.end(), variant) != have.beside.end() &&
+                                   selectVariant(pathFromUtf8(ps2x::settingsPath()), variant);
                         disc = Source();
+                        patch = Patch();
+                        patchFound = false;
                         shared.artWanted = true; // there is a game to make the picture from now
                         go(Step::Done);
                     }

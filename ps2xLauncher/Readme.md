@@ -11,12 +11,15 @@ program                      the installed game: the setup first while it is
 program --play               the installed game at once, without the launcher
 program --launcher           the launcher, whatever the settings say
 program --setup              the setup, even when the game is installed
-program --install <disc>     the same install from the command line
+program --install <disc> [<patch>]
+                             the same install from the command line, with a
+                             patch of the disc the game knows (an undub)
 program --prepare [--game=<disc>]
                              the same install for another launcher: no
                              window, its progress as lines
 program --check <disc>       says whether an .iso or a folder is the game's
-                             disc, and installs nothing
+                             disc (or a variant of it), or whether a file is
+                             a patch the game knows, and installs nothing
 program --patch <patch> <file> <result>
                              applies a patch (an .xdelta file) to a file,
                              into a new one
@@ -38,6 +41,40 @@ the build was recompiled from. The disc's files are copied into `game/` beside
 the program, into a staging folder first and the executable last, so that a
 failure, a cancel or a crash leaves nothing that looks installed. The memory
 cards in `game/mc0` and `game/mc1` are never touched.
+
+**Variants of the disc.** A game may know versions of its disc that the
+community made from the release (`Game::discVariants`: Drakengard 2 knows
+swosho's undub). The recompiled code runs them because their executable is
+the release's; files of their own, by their sizes, tell them apart, cheaply,
+and each is checked by its SHA-1 as it is installed. The setup takes one in
+two ways:
+
+- *A disc of it*, an image or a folder, added as the release is. With the
+  release installed already, its own files go into its folder inside
+  `game/` (`DiscVariant::folder`, `game/undub`) and the rest is left as it
+  is; else it is installed as the game.
+- *The release's image and the patch that makes it* (`DiscVariant::patch`),
+  an `.xdelta` the player brings: added with the image, dropped with it, or
+  found beside it by its size. It is known by its size and the SHA-1 of its
+  first megabyte, and taken only with the image it was made for (Redump's,
+  by its size; the patch's own checksums stop it on any other). The setup
+  copies the release's files and applies the patch to the image, writing of
+  the image it makes only the variant's own files, found by that image's
+  folders as its first bytes come: nothing is held whole, and no patched
+  image is ever written. `src/install/variant.cpp` does it, with the decoder
+  below.
+
+Its files then go beside the release's, in its folder, or in their place, as
+the player chooses on the Install page ("Keep the English voices as well",
+`DiscVariant::keepLabel`; a release installed already is not copied again).
+Beside them, the game asks the runtime for the variant's files in their
+place when its settings say so (the runtime's disc overlay,
+`runtime/ps2_disc_overlay.h`), and the setup gives the settings file what
+the variant asks of it once it is installed (`DiscVariant::setting`,
+`game.voices=japanese`). The Game Files page says what is installed ("the US
+release, with the undub v1.0a (Japanese voices) beside it"), and that a
+variant added later needs the release's image again: the patch reads the
+whole image. A game that describes no variants has a setup as it was.
 
 **The launcher** (`src/ui/launcher.cpp`): Play, Settings, Quit, over a picture
 of the game's own.
@@ -281,7 +318,8 @@ off and try it out.
 | --- | --- |
 | `<PREFIX>_WINDOW_UNFOCUSED=1` | The window opens without taking the focus. |
 | `<PREFIX>_WINDOW_HIDDEN=1` | The window is not shown; it is drawn all the same. |
-| `<PREFIX>_SETUP_ADD=<path>` | Adds a file or folder as the setup's buttons would. |
+| `<PREFIX>_SETUP_ADD=<path>` | Adds a file or folder as the setup's buttons would; several, separated as `PATH` separates folders (`;` on Windows, `:` elsewhere): an image and a patch. |
+| `<PREFIX>_SETUP_KEEP=0` | A variant of the disc goes in the place of the release's files, not beside them. |
 | `<PREFIX>_SETUP_AUTO=<n>` | Presses the primary button of the setup's next n pages. With `<PREFIX>_LAUNCHER_AUTO=quit` as well, the page an install ends on is closed once saved, and the launcher behind it quits: the test ends by itself. |
 | `<PREFIX>_SETUP_GRAB=<prefix>` | Every page of the setup saved as `<prefix>_<n>.png`. |
 | `<PREFIX>_LAUNCHER_OPEN=settings[:<n>]`, `update`, `credits`, `achievements[:<n>]` or `language` | Opens a panel of the launcher at start; n is the settings page, from 0, or which achievements: 0 all, 1 the unlocked, 2 the locked. `language` is the first start's Language page, whatever has been chosen; in the setup too, where it is the first of the pages `<PREFIX>_SETUP_AUTO` presses through. |
