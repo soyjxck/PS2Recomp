@@ -136,6 +136,8 @@ namespace ps2x::iop::detail
             totalCycles = 0;
             totalInstructions = 0;
             eeCycleCarry = 0;
+            eeCycleBatch = kEeCycleBatch;
+            idleUntil = 0;
             flushingEeCycles = false;
             activeCpu = nullptr;
             lastError.clear();
@@ -611,8 +613,45 @@ namespace ps2x::iop::detail
         // first, which keeps EE and IOP events in order.
         static constexpr uint64_t kEeCycleBatch = 8u * 512u;
 
+        // PS2X_IOP_IDLE_BATCH=<n>, 2 to 64: while the IOP has nothing ready
+        // and nothing due for a while, the EE's cycles are gathered for up
+        // to n batches before it is run, which saves the ready-queue and
+        // timer scans of the runs in between (updateEeCycleBatch). Off (1)
+        // unless set, since it is not the same emulation: an SPU2 interrupt
+        // is not among what is due, so it may be seen up to n batches later,
+        // and the SPU2's samples reach the output in larger pieces.
+        static uint64_t idleBatches() noexcept
+        {
+            static const uint64_t batches = []
+            {
+                const char *value = std::getenv("PS2X_IOP_IDLE_BATCH");
+                const unsigned long n = value ? std::strtoul(value, nullptr, 10) : 1ul;
+                return static_cast<uint64_t>(std::clamp<unsigned long>(n, 1ul, 64ul));
+            }();
+            return batches;
+        }
+
+        // After a run that the batch brought about (runEeCycles): the next
+        // comes at the batch, or with PS2X_IOP_IDLE_BATCH, while nothing is
+        // ready and nothing due, when the next thing is due, at most so many
+        // batches on.
+        void updateEeCycleBatch() noexcept
+        {
+            eeCycleBatch = kEeCycleBatch;
+            const uint64_t batches = idleBatches();
+            if (batches <= 1u || idleUntil <= totalCycles)
+                return;
+            const uint64_t most = kEeCycleBatch * batches;
+            const uint64_t iopCycles = idleUntil - totalCycles;
+            const uint64_t untilDue = iopCycles >= most / 8u ? most : iopCycles * 8u;
+            eeCycleBatch = std::max(kEeCycleBatch, untilDue);
+        }
+
         void flushEeCycles() noexcept
         {
+            // (Whatever enters the IOP may give it work: from here on it is
+            // run at the batch again until a run finds it idle.)
+            eeCycleBatch = kEeCycleBatch;
             if (flushingEeCycles)
                 return;
             const uint64_t iopCycles = eeCycleCarry / 8u;
@@ -630,6 +669,7 @@ namespace ps2x::iop::detail
             {
                 const uint64_t target = totalCycles + cycles;
                 spuSeenCycles = totalCycles;
+                idleUntil = 0;
                 while (totalCycles < target)
                 {
                     advanceSpu();
@@ -639,15 +679,20 @@ namespace ps2x::iop::detail
                     IopThread *next = kernel.beginNextReady(totalCycles);
                     if (!next)
                     {
-                        uint64_t nextWake = kernel.nextWakeCycle(target);
+                        // (Looked for past the target as well: what is found
+                        // there is when the IOP has something to do next,
+                        // for updateEeCycleBatch. The step is the same.)
+                        uint64_t nextWake = kernel.nextWakeCycle(UINT64_MAX);
                         for (const auto &[irq, completionCycle] : pendingDmaInterrupts)
                             nextWake = std::min(nextWake, completionCycle);
                         if (!pendingGuestCallbacks.empty())
                             nextWake = std::min(nextWake, pendingGuestCallbacks.begin()->first);
                         nextWake = timrman.nextEventCycle(nextWake);
+                        idleUntil = nextWake;
                         totalCycles = std::max(totalCycles + 1u, std::min(target, nextWake));
                         continue;
                     }
+                    idleUntil = 0;
                     const uint64_t before = totalCycles;
                     runCpu(next->cpu, static_cast<uint32_t>(std::min<uint64_t>(kDefaultSlice, target - totalCycles)));
                     kernel.endTimeslice(*next, kThreadReturnSentinel);
@@ -803,6 +848,7 @@ namespace ps2x::iop::detail
         uint64_t totalInstructions = 0;
         uint64_t eeCycleCarry = 0;
         uint64_t eeCycleBatch = kEeCycleBatch; // what eeCycleCarry is run at
+        uint64_t idleUntil = 0; // after a run that ended with nothing ready: when something is due
         bool flushingEeCycles = false;
         uint64_t spuCycles = 0;     // on the SPU2's clock, not yet made into samples
         uint64_t spuSeenCycles = 0; // totalCycles when the SPU2's clock last took its share
@@ -856,7 +902,10 @@ namespace ps2x::iop::detail
     {
         m_impl->eeCycleCarry += eeCycles;
         if (m_impl->eeCycleCarry >= m_impl->eeCycleBatch)
+        {
             m_impl->flushEeCycles();
+            m_impl->updateEeCycleBatch();
+        }
     }
 
     uint64_t *IopEmulator::eeCycleCarry() noexcept

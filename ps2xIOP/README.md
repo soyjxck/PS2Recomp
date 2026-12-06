@@ -33,6 +33,12 @@ require their IRX modules and support for the imports and hardware they use.
   out that count and the batch, so that the EE scheduler, which reports its
   cycles at every checkpoint, adds to the count in place and enters the IOP
   only at the batch (`runEeCycles(0)`), with the same result.
+  `PS2X_IOP_IDLE_BATCH=<n>` (2 to 64, off by default) lets the count grow to
+  up to n batches while the IOP has no thread ready and nothing due (a timer,
+  a DMA completion, a delayed thread, a callback) before the end of them. It
+  saves the scans of the runs in between but is not the same emulation: an
+  SPU2 interrupt may be seen up to n batches later and samples reach the
+  output in larger pieces. For measuring, not for play.
 - `selectRpcAbi(...)`, `handleRpc(...)` and `onSifTransfer(...)` connect SIF transport.
 
 IOP RAM is separate from EE RAM. The transport copies data through the IOP
