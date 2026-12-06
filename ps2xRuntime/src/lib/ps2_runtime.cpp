@@ -3268,6 +3268,21 @@ void PS2Runtime::postEeEvent(EeEvent event)
     m_eeScheduler->postEvent(event);
 }
 
+// For the harness of native bodies (ps2_native.cpp, which declares these
+// itself): whether the thread running guest code is on its way back to the
+// scheduler (GuestThreadState::unwinding), and the way to say so. A call the
+// harness finishes by entering guest code again as the scheduler would has
+// to leave its callers as that would: on their way back too.
+bool ps2xGuestUnwinding() noexcept
+{
+    return t_guest.unwinding;
+}
+
+void ps2xSetGuestUnwinding(bool unwinding) noexcept
+{
+    t_guest.unwinding = unwinding;
+}
+
 bool PS2Runtime::eeCheckpointDue(uint32_t cycles) noexcept
 {
     // Generated code returns to the scheduler when this is true.
