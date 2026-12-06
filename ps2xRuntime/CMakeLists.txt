@@ -463,6 +463,7 @@ add_library(ps2_runtime STATIC
     src/lib/ps2_pad.cpp
     src/lib/ps2_achievements.cpp
     src/lib/ps2_achievements_rcheevos.c
+    src/lib/ps2_xz_embedded.c
     src/lib/ps2_settings_menu.cpp
     src/lib/ps2_settings_store.cpp
     src/lib/ps2_rom_device.cpp
@@ -488,6 +489,13 @@ add_library(ps2_runtime STATIC
 enable_language(C)
 set_source_files_properties(src/lib/ps2_achievements_rcheevos.c PROPERTIES
     INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/third_party/rcheevos/include")
+
+# .xz streams, for the launcher's decoder of patches (xdelta3 compresses their
+# sections with LZMA): XZ Embedded, kept in third_party/xz-embedded (0BSD; its
+# COPYING is there and goes into a game's package), compiled as the one source
+# ps2_xz_embedded.c, which takes its files in by their place in the tree. Its
+# files are side by side and find each other; the launcher's decoder names
+# that folder for xz.h (its CMakeLists.txt).
 
 # Another launcher's achievements, RecompLauncher's Recomp Achievements: with
 # the folder of that library here (the one that holds its sdk folder), an
