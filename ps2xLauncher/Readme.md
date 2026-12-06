@@ -17,6 +17,9 @@ program --prepare [--game=<disc>]
                              window, its progress as lines
 program --check <disc>       says whether an .iso or a folder is the game's
                              disc, and installs nothing
+program --patch <patch> <file> <result>
+                             applies a patch (an .xdelta file) to a file,
+                             into a new one
 program <guest executable>   the runtime on that file, as it is
 ```
 
@@ -81,6 +84,29 @@ installs from the command line and starts the game at once. The look
 (`src/ui/look.h`) is one for both: Inter, built in from `fonts/inter`, the
 game's accent colour, and widgets that the mouse, the keyboard and a
 controller all reach.
+
+## Patches
+
+The community's patches of a disc (an undub, a translation) come as `.xdelta`
+files: VCDIFF (RFC 3284) as xdelta3 writes it. `src/install/vcdiff.cpp`
+decodes them, so that a player needs no other tool on any system: the
+default code table and address cache, windows that copy from the source
+(`VCD_SOURCE`) or from the result made so far (`VCD_TARGET`), and what
+xdelta3 adds: an application header, 64-bit positions in the source, the
+Adler-32 of each window's result (checked: a patch applied to another file
+than the one it was made for, or a damaged one, stops at the first window
+that comes out wrong), and its secondary compression with LZMA. That last is
+one `.xz` stream for each kind of section (data, instructions, addresses),
+begun by the first window and carried on by the others, read with XZ
+Embedded, which the runtime compiles from its `third_party/xz-embedded`
+(0BSD). Not taken: a code table of the patch's own, and xdelta3's DJW and
+FGK compressors, which it uses only when told to (`-S djw`). Nothing is
+held whole: a window's result at a time (8 MB as xdelta3 makes them), and
+the source read through a cache of 1 MB blocks.
+
+`program --patch <patch> <file> <result>` applies one to a file, into
+`<result>.partial` first and moved into place once whole; the result has
+every byte xdelta3's `-d` gives it.
 
 ## Under another launcher
 

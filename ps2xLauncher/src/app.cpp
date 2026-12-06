@@ -6,6 +6,7 @@
 #include "ps2x_launcher.h"
 #include "game.h"
 #include "install/install.h"
+#include "install/vcdiff.h"
 #include "ui/ui.h"
 #include "runtime/ps2_settings.h"
 #include "runtime/ps2_settings_menu.h"
@@ -291,8 +292,11 @@ namespace ps2x::launcher
                         "       %s --prepare [--game=<disc>]   the same install for another launcher: no window,\n"
                         "       %*s                      its progress as lines\n"
                         "       %s --check <disc>       say whether an .iso or a folder is the game's disc\n"
+                        "       %s --patch <patch> <file> <result>\n"
+                        "       %*s                      apply a patch (.xdelta, VCDIFF) to a file, into a new one\n"
                         "       %s <guest executable>   run the runtime on that file\n",
-                        program, pad, "", program, program, program, program, program, pad, "", program, program);
+                        program, pad, "", program, program, program, program, program, pad, "", program, program, pad, "",
+                        program);
             return 1;
         }
 
@@ -400,7 +404,7 @@ namespace ps2x::launcher
         // to show one: in the player's language (runtime/ps2_lang.h), which
         // is PS2X_UI_LANGUAGE's, else the settings file's where the command
         // is given in the install's folder, else the system's.
-        if (first == "--install" || first == "--prepare" || first == "--check")
+        if (first == "--install" || first == "--prepare" || first == "--check" || first == "--patch")
             consoleInUtf8();
         if (first == "--install")
             return args.size() == 2 ? installCli(base, pathFromUtf8(args[1])) : usage();
@@ -408,6 +412,9 @@ namespace ps2x::launcher
             return prepareForLauncher(base, std::vector<std::string>(args.begin() + 1, args.end()));
         if (first == "--check")
             return args.size() == 2 ? checkCli(pathFromUtf8(args[1])) : usage();
+        if (first == "--patch")
+            return args.size() == 4 ? vcdiff::patchCli(pathFromUtf8(args[1]), pathFromUtf8(args[2]), pathFromUtf8(args[3]))
+                                    : usage();
         const bool ours = first == "--play" || first == "--launcher" || first == "--setup";
         if (ours && args.size() != 1)
             return usage();

@@ -23,6 +23,7 @@ add_library(ps2_launcher STATIC
     src/install/install.cpp
     src/install/iso.cpp
     src/install/sha1.cpp
+    src/install/vcdiff.cpp
     src/ui/pick_posix.cpp
     src/ui/pick_win.cpp
 )
@@ -31,6 +32,11 @@ target_include_directories(ps2_launcher PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/include"
     "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(ps2_launcher PUBLIC ps2_runtime)
+# The decoder of patches reads xdelta3's compressed sections with XZ Embedded,
+# which the runtime compiles (its third_party/xz-embedded): its xz.h, for that
+# one source.
+set_source_files_properties(src/install/vcdiff.cpp PROPERTIES
+    INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/../ps2xRuntime/third_party/xz-embedded")
 # A frame of a movie for the picture behind the windows (src/art), with the
 # runtime's movie decoder where the build has it.
 target_compile_definitions(ps2_launcher PRIVATE PS2X_HAS_FFMPEG=$<BOOL:${PS2X_ENABLE_FFMPEG}>)

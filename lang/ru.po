@@ -20,7 +20,7 @@ msgstr "Русский"
 msgid "Setup could not open its window.\n\nThe game can be installed from a command prompt instead:\n\n{1} --install <the disc's .iso, or the folder holding its files>\n\nIt is installed in {2}"
 msgstr "Установщику не удалось открыть окно.\n\nИгру можно установить из командной строки:\n\n{1} --install <образ диска .iso или папка с его файлами>\n\nИгра будет установлена в {2}"
 
-#: ps2xLauncher/src/install/install.cpp
+#: ps2xLauncher/src/install/install.cpp ps2xLauncher/src/install/vcdiff.cpp
 msgid "could not move {1} into place: {2}"
 msgstr "не удалось переместить {1} на место: {2}"
 
@@ -50,7 +50,7 @@ msgstr "не удалось создать {1}: {2}"
 msgid "Copying the game"
 msgstr "Копирование игры"
 
-#: ps2xLauncher/src/install/install.cpp ps2xLauncher/src/install/iso.cpp ps2xLauncher/src/update/zip.cpp
+#: ps2xLauncher/src/install/install.cpp ps2xLauncher/src/install/iso.cpp ps2xLauncher/src/install/vcdiff.cpp ps2xLauncher/src/update/zip.cpp
 msgid "cancelled"
 msgstr "отменено"
 
@@ -162,7 +162,7 @@ msgstr "не удалось прочитать {1} с диска"
 msgid "this disc's {1} is not the one this build was made from (SHA-1 {2}): another pressing, or a damaged or modified copy"
 msgstr "{1} на этом диске не тот, с которого сделана эта сборка (SHA-1 {2}): другое издание либо повреждённая или изменённая копия"
 
-#: ps2xLauncher/src/install/iso.cpp
+#: ps2xLauncher/src/install/iso.cpp ps2xLauncher/src/install/vcdiff.cpp
 msgid "could not write {1}"
 msgstr "не удалось записать {1}"
 
@@ -178,9 +178,73 @@ msgstr "ошибка чтения в {1} (образ диска обрезан?)
 msgid "a read failed in {1}"
 msgstr "ошибка чтения в {1}"
 
-#: ps2xLauncher/src/install/iso.cpp
+#: ps2xLauncher/src/install/iso.cpp ps2xLauncher/src/install/vcdiff.cpp
 msgid "a write failed for {1} (is the drive full?)"
 msgstr "ошибка записи {1} (нет места на диске?)"
+
+#: ps2xLauncher/src/install/vcdiff.cpp
+msgid "this is not a VCDIFF patch (the .xdelta files xdelta3 makes)"
+msgstr ""
+
+#: ps2xLauncher/src/install/vcdiff.cpp
+msgid "the patch is of a later version of the format, which is not supported"
+msgstr ""
+
+#: ps2xLauncher/src/install/vcdiff.cpp
+msgid "the patch is cut short (an incomplete download?)"
+msgstr ""
+
+#: ps2xLauncher/src/install/vcdiff.cpp
+msgid "the patch is compressed in a way that is not supported (xdelta3's DJW or FGK): make it again with -S lzma or -S none"
+msgstr ""
+
+#: ps2xLauncher/src/install/vcdiff.cpp
+msgid "the patch has a code table of its own, which is not supported"
+msgstr ""
+
+#: ps2xLauncher/src/install/vcdiff.cpp
+msgid "the patch is damaged (its header)"
+msgstr ""
+
+#: ps2xLauncher/src/install/vcdiff.cpp
+msgid "the patch could not be opened"
+msgstr ""
+
+#: ps2xLauncher/src/install/vcdiff.cpp
+msgid "the patch is damaged (at byte {1}): download it again"
+msgstr ""
+
+#: ps2xLauncher/src/install/vcdiff.cpp
+msgid "the patch reads past the end of the file it is applied to: it was made for another file"
+msgstr ""
+
+#: ps2xLauncher/src/install/vcdiff.cpp
+msgid "a read failed in the file the patch is applied to"
+msgstr ""
+
+#: ps2xLauncher/src/install/vcdiff.cpp
+msgid "the result is wrong from byte {1} on: the file the patch is applied to is not the one it was made for, or the patch is damaged"
+msgstr ""
+
+#: ps2xLauncher/src/install/vcdiff.cpp
+msgid "the result must be a new file, not the patch or the file it is applied to"
+msgstr ""
+
+#: ps2xLauncher/src/install/vcdiff.cpp
+msgid "it could not be opened"
+msgstr ""
+
+#: ps2xLauncher/src/install/vcdiff.cpp
+msgid "applying {1} to {2}"
+msgstr ""
+
+#: ps2xLauncher/src/install/vcdiff.cpp
+msgid "the patch was not applied: {1}"
+msgstr ""
+
+#: ps2xLauncher/src/install/vcdiff.cpp
+msgid "written: {1}"
+msgstr ""
 
 #: ps2xLauncher/src/ui/achievements_panel.cpp
 msgid "Jan"
