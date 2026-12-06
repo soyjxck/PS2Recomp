@@ -2131,6 +2131,23 @@ std::vector<uint32_t> PS2Memory::consumeCompletedDmacCauses()
     return causes;
 }
 
+// consumeCompletedDmacCauses for the runtime's own use (declared where it is
+// used): the causes are put in `causes`, and what `causes` had for storage
+// becomes the list's. The two vectors pass their memory back and forth, so
+// that after the first few times a completed transfer costs no allocation
+// for its cause and no release of one. False, with `causes` empty, when
+// there are none.
+bool ps2xTakeCompletedDmacCauses(PS2Memory &memory, std::vector<uint32_t> &causes)
+{
+    causes.clear();
+    if (s_completedDmacCauses.load() == 0u)
+        return false;
+    std::lock_guard<std::mutex> lock(memory.m_completedDmacMutex);
+    causes.swap(memory.m_completedDmacCauses);
+    forgetCompletedDmacCauses(causes.size());
+    return !causes.empty();
+}
+
 void PS2Memory::flushMaskedPath3Packets(bool drainImmediately)
 {
     if (m_path3Masked || m_path3MaskedFifo.empty())

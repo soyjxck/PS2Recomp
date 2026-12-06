@@ -2531,12 +2531,21 @@ void PS2Runtime::handleBreak(uint8_t *rdram, R5900Context *ctx)
     raiseCop0Exception(ctx, EXCEPTION_BREAKPOINT);
 }
 
+bool ps2xTakeCompletedDmacCauses(PS2Memory &memory, std::vector<uint32_t> &causes); // ps2_memory.cpp
+
 void PS2Runtime::drainCompletedDmacHandlers(uint8_t *rdram)
 {
-    for (uint32_t cause : m_memory.consumeCompletedDmacCauses())
+    // (The vector is the thread's from one call to the next, for its
+    // storage, and out of that place while the causes are gone through.)
+    thread_local std::vector<uint32_t> t_causes;
+    if (!ps2xTakeCompletedDmacCauses(m_memory, t_causes))
+        return;
+    std::vector<uint32_t> causes = std::move(t_causes);
+    for (uint32_t cause : causes)
     {
         ps2_syscalls::dispatchDmacHandlersForCause(rdram, this, cause);
     }
+    t_causes = std::move(causes);
 }
 
 void PS2Runtime::handleTrap(uint8_t *rdram, R5900Context *ctx)
