@@ -97,11 +97,19 @@ namespace
         ps2x::chain_buffers::keep(buffer);
     }
 
+    // (Apart from the check below, which every read and write of the
+    // scratchpad and of VU memory makes: with the message built in it the
+    // check was a call each time.)
+    [[noreturn]] void throwOutOfRange(const char *op, uint32_t address)
+    {
+        throw std::runtime_error(std::string(op) + " out-of-bounds at address: 0x" + std::to_string(address));
+    }
+
     inline void inRange(uint32_t offset, size_t bytes, size_t regionSize, const char *op, uint32_t address)
     {
-        if (static_cast<uint64_t>(offset) + static_cast<uint64_t>(bytes) > static_cast<uint64_t>(regionSize))
+        if (static_cast<uint64_t>(offset) + static_cast<uint64_t>(bytes) > static_cast<uint64_t>(regionSize)) [[unlikely]]
         {
-            throw std::runtime_error(std::string(op) + " out-of-bounds at address: 0x" + std::to_string(address));
+            throwOutOfRange(op, address);
         }
     }
 
@@ -804,8 +812,12 @@ int32_t PS2Memory::tlbProbe(uint32_t vpn) const
 
 uint8_t PS2Memory::read8(uint32_t address)
 {
+    // (Here and in the accessors below: the scratchpad's offset is what
+    // translateAddress returns for one of its addresses, without the call
+    // and its own look at what the address is. Games keep their working
+    // data there.)
     const bool scratch = isScratchpad(address);
-    uint32_t physAddr = translateAddress(address);
+    uint32_t physAddr = scratch ? ps2ScratchpadOffset(address) : translateAddress(address);
 
     if (scratch)
     {
@@ -841,7 +853,7 @@ uint16_t PS2Memory::read16(uint32_t address)
     }
 
     const bool scratch = isScratchpad(address);
-    uint32_t physAddr = translateAddress(address);
+    uint32_t physAddr = scratch ? ps2ScratchpadOffset(address) : translateAddress(address);
 
     if (scratch)
     {
@@ -893,7 +905,7 @@ uint32_t PS2Memory::read32(uint32_t address)
     }
 
     const bool scratch = isScratchpad(address);
-    uint32_t physAddr = translateAddress(address);
+    uint32_t physAddr = scratch ? ps2ScratchpadOffset(address) : translateAddress(address);
 
     if (scratch)
     {
@@ -937,7 +949,7 @@ uint64_t PS2Memory::read64(uint32_t address)
     }
 
     const bool scratch = isScratchpad(address);
-    uint32_t physAddr = translateAddress(address);
+    uint32_t physAddr = scratch ? ps2ScratchpadOffset(address) : translateAddress(address);
 
     if (scratch)
     {
@@ -973,7 +985,7 @@ __m128i PS2Memory::read128(uint32_t address)
     }
 
     const bool scratch = isScratchpad(address);
-    uint32_t physAddr = translateAddress(address);
+    uint32_t physAddr = scratch ? ps2ScratchpadOffset(address) : translateAddress(address);
 
     if (scratch)
     {
@@ -1001,7 +1013,7 @@ __m128i PS2Memory::read128(uint32_t address)
 void PS2Memory::write8(uint32_t address, uint8_t value)
 {
     const bool scratch = isScratchpad(address);
-    uint32_t physAddr = translateAddress(address);
+    uint32_t physAddr = scratch ? ps2ScratchpadOffset(address) : translateAddress(address);
 
     if (scratch)
     {
@@ -1045,7 +1057,7 @@ void PS2Memory::write16(uint32_t address, uint16_t value)
     }
 
     const bool scratch = isScratchpad(address);
-    uint32_t physAddr = translateAddress(address);
+    uint32_t physAddr = scratch ? ps2ScratchpadOffset(address) : translateAddress(address);
 
     if (scratch)
     {
@@ -1108,7 +1120,7 @@ void PS2Memory::write32(uint32_t address, uint32_t value)
     }
 
     const bool scratch = isScratchpad(address);
-    uint32_t physAddr = translateAddress(address);
+    uint32_t physAddr = scratch ? ps2ScratchpadOffset(address) : translateAddress(address);
 
     if (scratch)
     {
@@ -1166,7 +1178,7 @@ void PS2Memory::write64(uint32_t address, uint64_t value)
     }
 
     const bool scratch = isScratchpad(address);
-    uint32_t physAddr = translateAddress(address);
+    uint32_t physAddr = scratch ? ps2ScratchpadOffset(address) : translateAddress(address);
 
     if (scratch)
     {
@@ -1206,7 +1218,7 @@ void PS2Memory::write128(uint32_t address, __m128i value)
     }
 
     const bool scratch = isScratchpad(address);
-    uint32_t physAddr = translateAddress(address);
+    uint32_t physAddr = scratch ? ps2ScratchpadOffset(address) : translateAddress(address);
 
     if (!scratch && physAddr == 0x10004000u) // VIF0_FIFO
     {
