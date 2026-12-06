@@ -134,7 +134,13 @@ inline std::string translatePs2Path(const char *ps2Path)
     case ps2x::iop::Ps2PathDevice::Host:
         return resolveWithBase(getConfiguredHostRoot(), parsed.path);
     case ps2x::iop::Ps2PathDevice::Cdrom:
+    {
+        // A file of the disc overlay stands in for the disc's (runtime/ps2_disc_overlay.h).
+        std::filesystem::path overlaid;
+        if (ps2x::disc::overlayFile(parsed.path, &overlaid, "executable"))
+            return overlaid.lexically_normal().string();
         return resolveWithBase(getConfiguredCdRoot(), parsed.path);
+    }
     case ps2x::iop::Ps2PathDevice::MemoryCard0:
         return resolveWithBase(getConfiguredMcRoot(), parsed.path);
     case ps2x::iop::Ps2PathDevice::NativeHost:

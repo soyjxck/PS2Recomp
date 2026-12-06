@@ -332,6 +332,36 @@ launcher when it started the game
 header). That library is not in this tree and has a licence of its own, which
 a port must read before it builds with it; the default build has none of it.
 
+## The disc overlay
+
+A folder whose files stand in for the disc's own files of the same names
+(`runtime/ps2_disc_overlay.h`), for a game that keeps another version of some
+of its disc's files beside the release's and lets the player choose:
+Drakengard 2 keeps the undub's four archives in `game/undub` and the English
+ones in `game/`, and `ps2x::disc::setOverlay(<cd root>/undub)` from its
+override at the entry point, when its settings ask for Japanese voices, gives
+the game the undub's. Off unless a game sets it.
+
+Each way a game reaches its disc goes through it:
+
+- **A search by name**, `sceCdSearchFile` (`Kernel/Stubs/Helpers/Support.h`,
+  `registerCdFile`): the overlay's file is given sector numbers of its own,
+  as a file of a folder is, and the sector reads that follow (`sceCdRead`,
+  `sceCdReadChain`, `sceCdStRead`) read it. On a disc image too: the image's
+  own file of that name is passed over.
+- **A `cdrom0:` path through the file system**: `sceOpen` and the rest, and
+  the IOP's module loader (`PS2Vfs::resolveHostPath`), and `LoadExecPS2`
+  (`translatePs2Path`).
+- **The IOP's own disc**, the image ps2xIOP builds from the folder for its
+  CDVD calls: each file is looked up through the host's `cdrom0:` path, so the
+  overlay's file is on that disc at its own size.
+
+The folder is read once, when it is set: its files' paths inside it, compared
+without regard to case, are the disc paths they stand for (`MODULES/X.IRX` in
+it is that file of the disc's `MODULES`). Each file it serves is said once in
+the log, with the way it was asked for: `[disc] d_voice.bin: the overlay's
+<path> (sceCdSearchFile)`.
+
 ## Instruction Patching
 You can patch specific instructions in the recompiled code to fix game issues or implement custom behavior.
 

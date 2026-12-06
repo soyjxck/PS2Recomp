@@ -1,6 +1,8 @@
 #include <algorithm>
 #include <cctype>
 
+#include "runtime/ps2_disc_overlay.h"
+
 namespace
 {
     constexpr uint32_t kCdSectorSize = 2048;
@@ -498,7 +500,15 @@ namespace
             return false;
         }
 
-        if (findCdImageFile(key, layer, entryOut))
+        // A file of the disc overlay (runtime/ps2_disc_overlay.h) stands in
+        // for the disc's, on a disc image too: it is given sector numbers of
+        // its own, as a file of a folder is, and the reads at them read it.
+        std::filesystem::path overlaid;
+        const bool fromOverlay = layer == 0u && ps2x::disc::overlayFile(ps2Path, &overlaid, "sceCdSearchFile");
+        if (fromOverlay)
+            ensureCdImageIndex(); // so that its sector numbers come after a disc image's own
+
+        if (!fromOverlay && findCdImageFile(key, layer, entryOut))
         {
             g_lastCdError = 0;
             return true;
@@ -519,9 +529,9 @@ namespace
         }
 
         const std::filesystem::path root = getCdRootPath();
-        std::filesystem::path path = cdHostPath(ps2Path);
+        std::filesystem::path path = fromOverlay ? overlaid : cdHostPath(ps2Path);
         std::error_code ec;
-        if (!std::filesystem::exists(path, ec) || ec || !std::filesystem::is_regular_file(path, ec))
+        if (!fromOverlay && (!std::filesystem::exists(path, ec) || ec || !std::filesystem::is_regular_file(path, ec)))
         {
             const std::filesystem::path relative(normalizeCdPathNoPrefix(ps2Path));
             std::filesystem::path resolvedCasePath;

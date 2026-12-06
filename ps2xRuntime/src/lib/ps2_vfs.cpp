@@ -1,5 +1,6 @@
 #include "runtime/ps2_vfs.h"
 
+#include "runtime/ps2_disc_overlay.h"
 #include "runtime/ps2_memory.h"
 #include "runtime/ps2_rom_device.h"
 
@@ -286,6 +287,9 @@ bool PS2Vfs::resolveHostPath(std::string_view path, const PS2VfsMounts &mounts, 
         base = mounts.hostRoot;
         break;
     case ps2x::iop::Ps2PathDevice::Cdrom:
+        // A file of the disc overlay stands in for the disc's (runtime/ps2_disc_overlay.h).
+        if (ps2x::disc::overlayFile(parsed.path, &result, "file system"))
+            return true;
         base = mounts.cdRoot;
         break;
     case ps2x::iop::Ps2PathDevice::MemoryCard0:

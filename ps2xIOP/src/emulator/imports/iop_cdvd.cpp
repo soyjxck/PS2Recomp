@@ -426,7 +426,20 @@ namespace ps2x::iop::detail
                 node.directory = directory;
                 if (!directory)
                 {
-                    const uint64_t fileSize = entry.file_size(error);
+                    // The host may have another file stand in for this one of
+                    // the disc (the runtime's disc overlay): the disc then
+                    // holds that one, at its own size.
+                    const std::filesystem::path relative = std::filesystem::relative(entry.path(), nodes[0].hostPath, error);
+                    if (!error)
+                    {
+                        const std::string standIn = host.translateGuestPath("cdrom0:/" + relative.generic_string());
+                        std::error_code checked;
+                        if (!standIn.empty() && std::filesystem::is_regular_file(standIn, checked) &&
+                            !std::filesystem::equivalent(standIn, entry.path(), checked) && !checked)
+                            node.hostPath = standIn;
+                    }
+                    error.clear();
+                    const uint64_t fileSize = std::filesystem::file_size(node.hostPath, error);
                     if (error)
                         continue;
                     node.size = static_cast<uint32_t>(std::min<uint64_t>(fileSize, std::numeric_limits<uint32_t>::max()));
