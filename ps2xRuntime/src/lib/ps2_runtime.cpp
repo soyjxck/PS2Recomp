@@ -856,6 +856,7 @@ namespace
     //   PS2X_FRAME_DUMP_EVERY=<secs>  ...periodically
     //   PS2X_FRAME_DUMP_AT=<t1,t2>    ...and/or at specific times
     //   PS2X_EXIT_AT=<secs>           dump a last frame and exit
+    //   PS2X_WINDOW_HIDDEN=1          the window is never shown (initialize())
     //   PS2X_PERF_LOG=<secs>          print emulated-vs-wall speed periodically
     struct FrameDumpPlan
     {
@@ -1521,7 +1522,14 @@ bool PS2Runtime::initialize(const char *title)
         // as the window is minimised, and this loop with it (no picture, no
         // pad, no frame dumps, no PS2X_EXIT_AT) while the game's own thread
         // plays on with whatever the pad last held.
-        SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_WINDOW_ALWAYS_RUN);
+        unsigned int windowFlags = FLAG_WINDOW_RESIZABLE | FLAG_WINDOW_ALWAYS_RUN;
+        // PS2X_WINDOW_HIDDEN=1: the window is made but never shown, for test
+        // runs on a machine someone is using (it takes no focus and covers
+        // nothing). It is drawn all the same, and the frame dumps, which are
+        // taken from the GS's pictures and not from the screen, are as ever.
+        if (ps2x::settingOn("PS2X_WINDOW_HIDDEN", nullptr, false))
+            windowFlags |= FLAG_WINDOW_HIDDEN;
+        SetConfigFlags(windowFlags);
         InitWindow(hostDisplay().windowWidth, hostDisplay().windowHeight, title);
         // raylib closes a window on Escape unless told otherwise, and Escape
         // is a key a player binds (to circle, as settings come): a press of
