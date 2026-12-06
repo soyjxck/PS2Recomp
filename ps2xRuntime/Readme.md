@@ -241,7 +241,8 @@ or whose callees come back through the scheduler (`Machine::reentered`,
 going back to the scheduler too). Registered functions may call one
 another: every call checked or recorded keeps its own state. The original of
 a call that is checked, timed or recorded is followed to the call's end as
-the scheduler follows it; a body checked runs with the scheduler's clock in a
+the scheduler follows it, and handed to the scheduler wherever that has
+something else to do first (`EeScheduler::wouldOnlyResume`); a body checked runs with the scheduler's clock in a
 dry run (`EeScheduler::DryRun`), so guest code it calls lets no time go by
 for real. What such code does beyond the EE's memory and registers (a
 transfer to VIF1, the GIF or the IOP, a syscall that waits) cannot be held

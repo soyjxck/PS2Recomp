@@ -146,14 +146,16 @@ namespace ps2x::native
         bool jumpByTable(uint32_t address) { return enterGuest != nullptr && enterGuest(*this, address, kJumpByTable); }
         // The original returns to the scheduler here and is entered again by
         // it at the address it returned to: in a function that calls itself,
-        // every return of an inner call. 8 cycles go by; true when the body
-        // has to leave, with everything as the original has it after that
-        // return and ctx->pc at the address returned to. From the first such
-        // return on, the body's call ends as the original's does (`detached`).
+        // every return of an inner call. True when the body has to leave,
+        // with everything as the original has it after that return and
+        // ctx->pc at the address returned to: when the scheduler has other
+        // things to do first (no cycles then), or when the 8 cycles of its
+        // entering again make a checkpoint due. From the first such return
+        // on, the body's call ends as the original's does (`detached`).
         bool reentered()
         {
             detached = true;
-            return checkpoint(8u);
+            return enterGuest != nullptr ? enterGuest(*this, 0u, kReentered) : checkpoint(8u);
         }
         // The body's call ends through the scheduler (its callers give up
         // and are entered again by it): set by reentered() and by a call()
@@ -164,6 +166,7 @@ namespace ps2x::native
         static constexpr uint32_t kCall = 0u;
         static constexpr uint32_t kJump = 1u;
         static constexpr uint32_t kJumpByTable = 2u;
+        static constexpr uint32_t kReentered = 3u;
 
         // The harness's side.
         void *host = nullptr;

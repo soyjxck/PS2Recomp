@@ -93,10 +93,15 @@ namespace
         uint64_t leftChecked = 0;  // calls the original left in the middle, compared there
         uint64_t unchecked = 0;    // such calls that could not be compared
         uint64_t leaveTests = 0;   // <NAME>_YIELD: the body made to leave, the original going on
+        uint64_t leaveTestsDropped = 0; // such tests that did not come to an end, and why
+        uint64_t droppedNotLeft = 0;    //   the body did not leave
+        uint64_t droppedBodyRest = 0;   //   the original from where the body left did not come to the end
+        uint64_t droppedOriginal = 0;   //   the original made to leave did not leave, or not come to the end
         uint64_t deepChecks = 0;
         uint64_t mismatches = 0;
         uint64_t recordedCalls = 0;
         uint64_t throughScheduler = 0; // calls that ended through the scheduler (the body's, or the original's followed)
+        uint64_t handedOver = 0;       // originals followed that the scheduler took over between two entries
         uint64_t bodyTicks = 0;
         uint64_t originalTicks = 0;
         uint64_t bodyTimed = 0;
@@ -214,7 +219,7 @@ namespace
         {
             // The same count as the scheduler's for generated code in the run.
             host.dry->cycles += cycles;
-            const bool due = host.dry->leaveAt != 0u && host.dry->cycles >= host.dry->leaveAt;
+            const bool due = !host.dry->atEntry && host.dry->leaveAt != 0u && host.dry->cycles >= host.dry->leaveAt;
             host.dry->dues += due ? 1u : 0u;
             return due;
         }
@@ -277,33 +282,61 @@ namespace
     {
         Returned,         // back at the caller, which goes on with it
         ThroughScheduler, // back at the caller's return address by way of the scheduler: the callers give up
-        Left              // left where the scheduler wanted the thread: it goes on from ctx->pc
+        Left,             // left at a checkpoint that was due: it goes on from ctx->pc
+        LeftBetween       // left at an entry by the scheduler, before its cycles: the scheduler had more to do
     };
+
+    bool isLeft(Outcome outcome)
+    {
+        return outcome == Outcome::Left || outcome == Outcome::LeftBetween;
+    }
 
     uint64_t duesSoFar(const EeScheduler::DryRun *dry)
     {
         return dry ? dry->dues : EeScheduler::checkpointsDue();
     }
 
+    // Guest code is back at the scheduler without a checkpoint due, to be
+    // entered again at pc: is the thread to be left here, before the 8 cycles
+    // of that entry? For real, when the scheduler has something else to do
+    // first (EeScheduler::wouldOnlyResume()): then it is handed over, and the
+    // scheduler does that and enters the code again itself, as it would have.
+    // In a dry run, where the original was handed over in this way at that
+    // cycle (DryRun::atEntry).
+    bool leaveBeforeEntry(PS2Runtime *runtime, EeScheduler::DryRun *dry)
+    {
+        if (dry)
+        {
+            if (!dry->atEntry || dry->leaveAt == 0u || dry->cycles < dry->leaveAt)
+                return false;
+            ++dry->dues;
+            return true;
+        }
+        if (runtime->eeScheduler().wouldOnlyResume())
+            return false;
+        ps2xSetGuestUnwinding(true);
+        return true;
+    }
+
     // Guest code entered by `first` (ctx->pc where it is entered, whatever
     // was due before that let go by), and then followed as the scheduler
     // follows it, until the call that returns to `returnAddress` with the
-    // stack at `stack` is back there or a checkpoint is due. Generated code
+    // stack at `stack` is back there or the thread is left. Generated code
     // comes back to the scheduler without a checkpoint due when a function
     // that calls itself returns from an inner call (the call was made a goto,
     // the return leaves the generated function), when it jumps to another
-    // function by the scheduler, and from then on at every return of the
-    // functions above that: EeScheduler::run() then enters the table's
-    // function at ctx->pc after 8 cycles (kGuestDispatchCycles), and so does
-    // this, counting the entries in `entries`. What the scheduler would do at
-    // such a moment besides (an event posted from another thread, a thread
-    // switch asked for without a checkpoint) waits for the next checkpoint
-    // that is due, as it does in a function that does not return through the
-    // scheduler. `atStart`: `first` is entered at a function's start, as by a
-    // call (and a host function there, which never touches pc, has returned
-    // when it comes back with pc where it was, as dispatchGuestBranch has it).
+    // function by the scheduler, when a fragment of a function in the table
+    // ends (entry_<addr>, which some addresses inside a function are mapped
+    // to), and from then on at every return of the functions above that:
+    // EeScheduler::run() then does what is pending and enters the table's
+    // function at ctx->pc after 8 cycles (kGuestDispatchCycles). So does
+    // this, counting the entries in `entries`, and hands the thread over
+    // when something is pending (LeftBetween). `atStart`: `first` is entered
+    // at a function's start, as by a call (and a host function there, which
+    // never touches pc, has returned when it comes back with pc where it was,
+    // as dispatchGuestBranch has it).
     Outcome follow(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime, PS2Runtime::RecompiledFunction first,
-                   uint32_t returnAddress, uint32_t stack, const EeScheduler::DryRun *dry, uint32_t &entries,
+                   uint32_t returnAddress, uint32_t stack, EeScheduler::DryRun *dry, uint32_t &entries,
                    bool atStart = true)
     {
         const uint64_t dues = duesSoFar(dry);
@@ -321,8 +354,10 @@ namespace
             {
                 // The scheduler's to deal with.
                 ps2xSetGuestUnwinding(true);
-                return Outcome::Left;
+                return Outcome::LeftBetween;
             }
+            if (leaveBeforeEntry(runtime, dry))
+                return Outcome::LeftBetween;
             const PS2Runtime::RecompiledFunction next = runtime->lookupFunction(ctx->pc);
             ++entries;
             if (runtime->eeCheckpointDue(EeScheduler::kGuestDispatchCycles))
@@ -331,10 +366,25 @@ namespace
         }
     }
 
-    // Machine::call(), jump() and jumpByTable(); `function` in the place of
-    // what the table has at the address, where one is given.
+    // An entry by the scheduler that a body stands in for (Machine::
+    // reentered(), the caller entered again at ra after a call that came
+    // back by the scheduler, the target of a jump by the table): true when
+    // the body has to leave there, before or after its 8 cycles.
+    bool scheduledEntryLeaves(Machine &machine)
+    {
+        Host &host = *static_cast<Host *>(machine.host);
+        if (leaveBeforeEntry(host.runtime, host.dry))
+            return true;
+        ps2xSetGuestUnwinding(false);
+        return machine.checkpoint(EeScheduler::kGuestDispatchCycles);
+    }
+
+    // Machine::call(), jump(), jumpByTable() and reentered(); `function` in
+    // the place of what the table has at the address, where one is given.
     bool enterGuestWith(Machine &machine, uint32_t address, uint32_t how, PS2Runtime::RecompiledFunction function)
     {
+        if (how == Machine::kReentered)
+            return scheduledEntryLeaves(machine);
         Host &host = *static_cast<Host *>(machine.host);
         R5900Context *ctx = host.ctx;
         PS2Runtime *runtime = host.runtime;
@@ -349,7 +399,7 @@ namespace
         {
             // The callers give up, and the scheduler enters the target.
             machine.detached = true;
-            if (machine.checkpoint(EeScheduler::kGuestDispatchCycles))
+            if (scheduledEntryLeaves(machine))
                 return false;
         }
         if (function == nullptr)
@@ -365,7 +415,7 @@ namespace
         ps2xSetGuestUnwinding(false);
         uint32_t entries = 0u;
         const Outcome outcome = follow(machine.rdram, ctx, runtime, function, returnAddress, stack, host.dry, entries);
-        if (outcome == Outcome::Left)
+        if (isLeft(outcome))
             return false;
         // The body goes on running guest code (or returns at once, after a
         // jump, when the harness says what its callers do).
@@ -375,7 +425,7 @@ namespace
             machine.detached = true;
             // The caller's host frame is gone: the scheduler enters the
             // original again at ra, and the body goes on in its place.
-            if (how == Machine::kCall && machine.checkpoint(EeScheduler::kGuestDispatchCycles))
+            if (how == Machine::kCall && scheduledEntryLeaves(machine))
                 return false;
         }
         return true;
@@ -711,6 +761,8 @@ namespace
             ps2xSetGuestUnwinding(true);
             ++slot.throughScheduler;
         }
+        else if (outcome == Outcome::LeftBetween)
+            ++slot.handedOver;
         return outcome;
     }
 
@@ -741,13 +793,27 @@ namespace
     std::vector<uint8_t> g_before; // a mismatch's main memory before the call
     constexpr uint64_t kBurstTicks = 3u;
     // A record's flags: the original left in the middle; its call ended
-    // through the scheduler (its callers gave up).
+    // through the scheduler (its callers gave up); it was left at an entry by
+    // the scheduler, before its cycles, and not at a checkpoint (with the
+    // first).
     constexpr uint32_t kRecordLeft = 1u;
     constexpr uint32_t kRecordThroughScheduler = 2u;
+    constexpr uint32_t kRecordLeftBetween = 4u;
 
     uint32_t recordFlags(Outcome outcome)
     {
-        return outcome == Outcome::Left ? kRecordLeft : outcome == Outcome::ThroughScheduler ? kRecordThroughScheduler : 0u;
+        switch (outcome)
+        {
+        case Outcome::Left:
+            return kRecordLeft;
+        case Outcome::LeftBetween:
+            return kRecordLeft | kRecordLeftBetween;
+        case Outcome::ThroughScheduler:
+            return kRecordThroughScheduler;
+        case Outcome::Returned:
+            break;
+        }
+        return 0u;
     }
 
     void writeWord(FILE *file, uint32_t value) { std::fwrite(&value, sizeof(value), 1, file); }
@@ -1054,10 +1120,11 @@ namespace
             putRanges(ranges, machine, frame.original.ram);
         }
 
-        if (outcome == Outcome::Left)
+        if (isLeft(outcome))
         {
-            // The original left at a checkpoint that was due. The body is
-            // made to leave at the same one, and has to leave the same.
+            // The original left at a checkpoint that was due, or was handed
+            // over to the scheduler at an entry. The body is made to leave
+            // at the same place, and has to leave the same.
             if (whole)
             {
                 // Main memory as the original left it, kept; the body starts
@@ -1069,6 +1136,7 @@ namespace
             putRanges(ranges, machine, frame.before.ram);
             EeScheduler::DryRun again;
             again.leaveAt = originalCycles;
+            again.atEntry = outcome == Outcome::LeftBetween;
             Host second;
             second.runtime = runtime;
             second.ctx = ctx;
@@ -1107,7 +1175,7 @@ namespace
             {
                 reportMismatch(slot, "where the original left in the middle", report);
                 recordMismatch(slot, rdram, leaving, ranges, frame.before, frame.original,
-                               static_cast<uint32_t>(originalCycles), kRecordLeft);
+                               static_cast<uint32_t>(originalCycles), recordFlags(outcome));
             }
             return;
         }
@@ -1171,15 +1239,20 @@ namespace
             std::memcpy(rdram, frame.all.data(), PS2_RAM_SIZE);
         }
         const uint64_t leaveAt = 1u + (dice >> 4) % originalCycles;
-        // One side made to leave at leaveAt and followed to the end; false
-        // when it did not leave or did not come to the end.
+        // One side made to leave at leaveAt and followed to the end.
         struct Way
         {
             uint32_t leftAt = 0u;
             uint64_t leftCycles = 0u;
             uint64_t cycles = 0u;
         };
-        auto leaveAndFollow = [&](bool body, Way &way) -> bool
+        enum class WayEnd
+        {
+            Done,
+            NotLeft,
+            Unfinished
+        };
+        auto leaveAndFollow = [&](bool body, Way &way) -> WayEnd
         {
             put(frame.before, ctx, memory);
             putRanges(ranges, machine, frame.before.ram);
@@ -1194,8 +1267,10 @@ namespace
             DryUse open(again);
             const bool left = body ? slot.function.body(rdram, ctx, leaving) && !completed(ctx, returnAddress, stack)
                                    : !enterGuestWith(leaving, slot.function.address, Machine::kJump, slot.original);
-            if (!left || again.dues == 0u || !runtime->hasFunction(ctx->pc))
-                return false;
+            if (!left || again.dues == 0u)
+                return WayEnd::NotLeft;
+            if (!runtime->hasFunction(ctx->pc))
+                return WayEnd::Unfinished;
             way.leftAt = ctx->pc;
             way.leftCycles = again.cycles;
             again.leaveAt = again.cycles + kDryRunLimit;
@@ -1203,14 +1278,23 @@ namespace
             uint32_t entries = 0u;
             const PS2Runtime::RecompiledFunction rest = runtime->lookupFunction(way.leftAt);
             if (runtime->eeCheckpointDue(EeScheduler::kGuestDispatchCycles) ||
-                follow(rdram, ctx, runtime, rest, returnAddress, stack, &again, entries, false) == Outcome::Left ||
+                isLeft(follow(rdram, ctx, runtime, rest, returnAddress, stack, &again, entries, false)) ||
                 again.dues != dues)
-                return false;
+                return WayEnd::Unfinished;
             way.cycles = again.cycles;
-            return true;
+            return WayEnd::Done;
         };
+        // A test that comes to no end is counted, with why: a body that did
+        // not leave at a cycle its call has, or a rest that the dry run's
+        // limit or the scheduler stopped (the line of the report says so).
         Way bodyWay, originalWay;
-        if (leaveAndFollow(true, bodyWay))
+        const WayEnd bodyEnd = leaveAndFollow(true, bodyWay);
+        if (bodyEnd != WayEnd::Done)
+        {
+            ++slot.leaveTestsDropped;
+            ++(bodyEnd == WayEnd::NotLeft ? slot.droppedNotLeft : slot.droppedBodyRest);
+        }
+        else
         {
             keep(frame.bodyLeft, ctx, memory);
             keepRanges(ranges, machine, frame.bodyLeft.ram);
@@ -1219,7 +1303,12 @@ namespace
                 differs("main memory", rdram, frame.spare.data(), PS2_RAM_SIZE, report);
             if (whole)
                 std::memcpy(rdram, frame.all.data(), PS2_RAM_SIZE);
-            if (leaveAndFollow(false, originalWay))
+            if (leaveAndFollow(false, originalWay) != WayEnd::Done)
+            {
+                ++slot.leaveTestsDropped;
+                ++slot.droppedOriginal;
+            }
+            else
             {
                 ++slot.leaveTests;
                 if (bodyWay.leftAt != originalWay.leftAt || bodyWay.leftCycles != originalWay.leftCycles ||
@@ -1399,18 +1488,25 @@ namespace
                              static_cast<double>(slot.originalTicks) * nsPerTick / 1e6,
                              static_cast<double>(slot.originalTicks) * nsPerTick / static_cast<double>(slot.originalTimed));
             if (g_mode == Mode::Check && slot.bodyOn)
-                std::fprintf(stderr, " | checked %llu, where the original left %llu (not comparable %llu), leave tests %llu, deep %llu, MISMATCHES %llu",
+                std::fprintf(stderr, " | checked %llu, where the original left %llu (not comparable %llu), leave tests %llu (dropped %llu), deep %llu, MISMATCHES %llu",
                              static_cast<unsigned long long>(slot.checked), static_cast<unsigned long long>(slot.leftChecked),
                              static_cast<unsigned long long>(slot.unchecked), static_cast<unsigned long long>(slot.leaveTests),
-                             static_cast<unsigned long long>(slot.deepChecks), static_cast<unsigned long long>(slot.mismatches));
+                             static_cast<unsigned long long>(slot.leaveTestsDropped), static_cast<unsigned long long>(slot.deepChecks),
+                             static_cast<unsigned long long>(slot.mismatches));
             if (slot.declined != 0u || slot.left != 0u)
                 std::fprintf(stderr, " | declined %llu, left at a checkpoint %llu", static_cast<unsigned long long>(slot.declined),
                              static_cast<unsigned long long>(slot.left));
             if (slot.throughScheduler != 0u)
                 std::fprintf(stderr, " | ended through the scheduler %llu", static_cast<unsigned long long>(slot.throughScheduler));
+            if (slot.handedOver != 0u)
+                std::fprintf(stderr, " | handed to the scheduler between entries %llu", static_cast<unsigned long long>(slot.handedOver));
             if (slot.recordedCalls != 0u)
                 std::fprintf(stderr, " | recorded %llu", static_cast<unsigned long long>(slot.recordedCalls));
             std::fprintf(stderr, "\n");
+            if (slot.leaveTestsDropped != 0u)
+                std::fprintf(stderr, "[native]     leave tests dropped: the body did not leave %llu, the rest from where it left did not end %llu, the original made to leave did not leave or end %llu\n",
+                             static_cast<unsigned long long>(slot.droppedNotLeft), static_cast<unsigned long long>(slot.droppedBodyRest),
+                             static_cast<unsigned long long>(slot.droppedOriginal));
             for (size_t reason = 0; reason < Slot::kMostReasons && slot.reasons[reason]; ++reason)
                 std::fprintf(stderr, "[native]     declined %llu: %s\n", static_cast<unsigned long long>(slot.reasonCalls[reason]),
                              slot.reasons[reason]);

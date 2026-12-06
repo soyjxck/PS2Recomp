@@ -478,7 +478,7 @@ bool EeScheduler::checkpointDue(uint32_t cycles) noexcept
     {
         // Counted, not let go by (see DryRun).
         g_dryRun->cycles += std::max<uint64_t>(1u, cycles);
-        const bool due = g_dryRun->leaveAt != 0u && g_dryRun->cycles >= g_dryRun->leaveAt;
+        const bool due = !g_dryRun->atEntry && g_dryRun->leaveAt != 0u && g_dryRun->cycles >= g_dryRun->leaveAt;
         g_dryRun->dues += due ? 1u : 0u;
         return due;
     }
@@ -528,6 +528,23 @@ void EeScheduler::accountCycles(uint32_t cycles) noexcept
     {
         m_checkpointPending.store(true, std::memory_order_release);
     }
+}
+
+bool EeScheduler::wouldOnlyResume() const noexcept
+{
+    // What processPendingEvents() and the turn of run() between two entries
+    // look at; anything there, and the harness hands the thread over. (When
+    // in doubt it hands over: run() entering the code again itself is the
+    // same, only slower.)
+    if (m_checkpointPending.load(std::memory_order_acquire) || m_stopRequested.load(std::memory_order_acquire) ||
+        m_rescheduleRequested || m_pendingEeTimerInterrupts != 0u || pendingGsInterrupts() != m_gsIrqLatched ||
+        !m_pendingInvocations.empty())
+        return false;
+    const uint64_t nextEventCycle = m_nextDeadlineCycle.load(std::memory_order_acquire);
+    if (nextEventCycle != 0u && m_eeCycle >= nextEventCycle)
+        return false;
+    const GuestThread *running = currentThread();
+    return running != nullptr && !running->resumeCompletion;
 }
 
 uint32_t EeScheduler::pendingGsInterrupts() const

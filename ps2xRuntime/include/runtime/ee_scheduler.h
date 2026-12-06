@@ -390,12 +390,17 @@ public:
     // memory and registers is not held back (a transfer to VIF1, the GIF or
     // the IOP, a syscall that waits): code that does such things cannot be
     // run dry. One run at a time, on the thread that runs guest code.
+    // `atEntry`: the run is to leave where the original was taken by the
+    // scheduler between two entries (see wouldOnlyResume()), not at a
+    // checkpoint: checkpointDue() is then never true, and the harness leaves
+    // at the first entry it comes to once `leaveAt` cycles have gone by.
     struct DryRun
     {
         uint64_t cycles = 0u;
         uint64_t leaveAt = 0u;
         uint32_t dues = 0u;       // times checkpointDue() was true in the run
         uint32_t interrupts = 0u; // interrupts dropped
+        bool atEntry = false;
     };
     // Opens `run` (nullptr: none); what was open before is returned.
     static DryRun *exchangeDryRun(DryRun *run) noexcept;
@@ -404,6 +409,14 @@ public:
     // came back because a checkpoint was due, and not because it returned
     // or jumped.
     [[nodiscard]] static uint64_t checkpointsDue() noexcept;
+    // Guest code that came back here without a checkpoint due (an inner
+    // return of a function that calls itself, a jump, a fragment of a
+    // function) is entered again by run() at its pc after 8 cycles, but run()
+    // first does whatever is pending: events posted, deadlines reached,
+    // interrupts raised, a thread switch asked for. True when there is
+    // nothing of that kind, so that entering the guest code again at once,
+    // as the harness does to finish such a call, is what run() would do.
+    [[nodiscard]] bool wouldOnlyResume() const noexcept;
 
 private:
     struct ScheduledEvent
