@@ -10,8 +10,8 @@
 //
 // and <NAME>_SKIP, _CHECK_EVERY, _DEEP, _YIELD, _SHOWN, _RECORD (with _RECORD_ADDR,
 // _RECORD_CALLS, _RECORD_EVERY, _RECORD_FROM, _RECORD_BURSTS), _IDENTITY (with
-// _IDENTITY_EVERY, _IDENTITY_PLANT) and _REPORT, each explained where it is read. The game's
-// documents say what the lines printed mean.
+// _IDENTITY_EVERY, _IDENTITY_PLANT), _TIME_EVERY and _REPORT, each explained where
+// it is read. The game's documents say what the lines printed mean.
 //
 // Functions that call functions. Registered functions may call one another:
 // each call that is checked or recorded has its own state (a frame, by
@@ -39,6 +39,9 @@
 
 #if defined(_MSC_VER)
 #include <intrin.h>
+#define PS2X_NATIVE_NOINLINE __declspec(noinline)
+#else
+#define PS2X_NATIVE_NOINLINE __attribute__((noinline))
 #endif
 
 // ps2_runtime.cpp: whether the thread running guest code is on its way back
@@ -104,8 +107,10 @@ namespace
         uint64_t handedOver = 0;       // originals followed that the scheduler took over between two entries
         uint64_t bodyTicks = 0;
         uint64_t originalTicks = 0;
-        uint64_t bodyTimed = 0;
+        uint64_t bodyTimed = 0;     // runs of the body that were timed (in `on`, one in g_timeMask + 1)
         uint64_t originalTimed = 0;
+        uint64_t bodyRuns = 0;      // runs of the body, timed or not
+        uint64_t originalRuns = 0;
         uint32_t burstCalls = 0;
         // Why the body declined calls: the reasons it gave, each with its count.
         static constexpr size_t kMostReasons = 12u;
@@ -119,6 +124,11 @@ namespace
     Slot g_slots[kMostFunctions];
     size_t g_slotCount = 0;
     uint32_t g_checkEvery = 1u;
+    // <NAME>_TIME_EVERY=<n>: in `on`, one call in n (a power of two, 16 when
+    // not said) has its body or original timed; the report's time a call is
+    // their mean, and its milliseconds that times all the calls. 1 times
+    // every call. `check` and `time` time every call they run.
+    uint64_t g_timeMask = 15u;
     uint32_t g_deepEvery = 0u;
     uint32_t g_leaveEvery = 0u;
     uint64_t g_reportTicks = 0u;
@@ -1057,6 +1067,7 @@ namespace
             taken = slot.function.body(rdram, ctx, machine);
             slot.bodyTicks += ticksNow() - start;
             ++slot.bodyTimed;
+            ++slot.bodyRuns;
         }
         if (!taken)
         {
@@ -1107,6 +1118,7 @@ namespace
         const Outcome outcome = runWhole(slot, rdram, ctx, runtime, returnAddress, stack);
         slot.originalTicks += ticksNow() - start;
         ++slot.originalTimed;
+        ++slot.originalRuns;
         const uint64_t originalCycles = cycleNow(runtime) - cycleBefore;
         // What the original left of the thread's way back to the scheduler,
         // which the runs after it must not change.
@@ -1420,6 +1432,7 @@ namespace
             const bool taken = slot.function.body(rdram, ctx, machine);
             slot.bodyTicks += ticksNow() - start;
             ++slot.bodyTimed;
+            ++slot.bodyRuns;
             if (taken)
             {
                 if (ctx->pc != returnAddress)
@@ -1440,6 +1453,13 @@ namespace
             checkCall(slot, rdram, ctx, runtime);
             return;
         }
+        ++slot.originalRuns;
+        // In `on` an original is timed as the bodies are, one call in a few.
+        if (g_mode == Mode::On && (slot.calls & g_timeMask) != 0u)
+        {
+            slot.original(rdram, ctx, runtime);
+            return;
+        }
         const uint64_t start = ticksNow();
         if (g_mode == Mode::Time)
             runWhole(slot, rdram, ctx, runtime, get32(ctx, 31), get32(ctx, 29));
@@ -1449,10 +1469,140 @@ namespace
         ++slot.originalTimed;
     }
 
+    // ---- A call to a body that runs, in `on` -------------------------------------
+    // The path a proven body takes millions of times a second (48 million calls
+    // in a run of the Grand Shrine), kept short: install() puts it in front of a
+    // function only in `on`, with a body, and with nothing to record. The
+    // machine a body sees is made once, at install(), one for each depth of
+    // bodies called inside bodies through the harness (deeper ones take
+    // enter()), and only its call's own fields are set at each call. The time
+    // stamp counter is read for one call in g_timeMask + 1 (<NAME>_TIME_EVERY),
+    // which is what the report's time a call is the mean of. Guest code runs
+    // on one thread, the scheduler's, so one set of these is enough.
+    struct OnFrame
+    {
+        Host host;
+        Machine machine;
+    };
+    constexpr size_t kOnDepths = 8u;
+    OnFrame g_onFrames[kOnDepths];
+    size_t g_onDepth = 0u;
+
+    void makeOnFrames(PS2Runtime &runtime)
+    {
+        for (OnFrame &frame : g_onFrames)
+        {
+            frame.host.runtime = &runtime;
+            frame.machine = machineFor(frame.host);
+        }
+    }
+
+    // A depth of bodies taken for the time of one, given back when it ends,
+    // by a throw too.
+    struct OnDepth
+    {
+        OnDepth() { ++g_onDepth; }
+        ~OnDepth() { --g_onDepth; }
+        OnDepth(const OnDepth &) = delete;
+        OnDepth &operator=(const OnDepth &) = delete;
+    };
+
+    // The machine of a call at the depth it is made at, with the call's own
+    // fields set.
+    Machine &onMachine(Slot &slot, R5900Context *ctx)
+    {
+        OnFrame &frame = g_onFrames[g_onDepth];
+        frame.host.slot = &slot;
+        frame.host.ctx = ctx;
+        frame.machine.detached = false;
+        return frame.machine;
+    }
+
+    // What a body that ran did with its call: left it in the middle, ended it
+    // through the scheduler, or declined it, and then its original runs.
+    // Declining is rare in a body that has been proven, and kept out of line.
+    PS2X_NATIVE_NOINLINE void declinedOn(Slot &slot, uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime, bool timed)
+    {
+        ++slot.declined;
+        ++slot.originalRuns;
+        if (!timed)
+        {
+            slot.original(rdram, ctx, runtime);
+            return;
+        }
+        const uint64_t start = ticksNow();
+        slot.original(rdram, ctx, runtime);
+        slot.originalTicks += ticksNow() - start;
+        ++slot.originalTimed;
+    }
+
+    inline void afterOn(Slot &slot, const Machine &machine, uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime,
+                        uint32_t returnAddress, bool taken, bool timed)
+    {
+        ++slot.bodyRuns;
+        if (!taken) [[unlikely]]
+        {
+            declinedOn(slot, rdram, ctx, runtime, timed);
+            return;
+        }
+        if (ctx->pc != returnAddress)
+            ++slot.left;
+        else if (machine.detached) [[unlikely]]
+        {
+            // Its callers go back to the scheduler, as the original's do.
+            ps2xSetGuestUnwinding(true);
+            ++slot.throughScheduler;
+        }
+    }
+
+    // The one call in g_timeMask + 1 that is timed, out of line.
+    PS2X_NATIVE_NOINLINE void timedOn(Slot &slot, uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
+    {
+        Machine &machine = onMachine(slot, ctx);
+        const uint32_t returnAddress = get32(ctx, 31);
+        bool taken;
+        {
+            const OnDepth deeper;
+            const uint64_t start = ticksNow();
+            taken = slot.function.body(rdram, ctx, machine);
+            slot.bodyTicks += ticksNow() - start;
+            ++slot.bodyTimed;
+        }
+        afterOn(slot, machine, rdram, ctx, runtime, returnAddress, taken, true);
+    }
+
+    void enterOn(Slot &slot, uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
+    {
+        if (ctx->pc != slot.function.address || g_onDepth >= kOnDepths) [[unlikely]]
+        {
+            enter(slot, rdram, ctx, runtime);
+            return;
+        }
+        if ((++slot.calls & g_timeMask) == 0u) [[unlikely]]
+        {
+            timedOn(slot, rdram, ctx, runtime);
+            return;
+        }
+        Machine &machine = onMachine(slot, ctx);
+        const uint32_t returnAddress = get32(ctx, 31);
+        bool taken;
+        {
+            const OnDepth deeper;
+            taken = slot.function.body(rdram, ctx, machine);
+        }
+        afterOn(slot, machine, rdram, ctx, runtime, returnAddress, taken, false);
+    }
+
     template <size_t Index>
     void entry(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
     {
         enter(g_slots[Index], rdram, ctx, runtime);
+    }
+
+    template <size_t Index>
+    void onEntry(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
+    {
+        enterOn(g_slots[Index], rdram, ctx, runtime);
     }
 
     template <size_t... Index>
@@ -1461,7 +1611,14 @@ namespace
         return {&entry<Index>...};
     }
 
+    template <size_t... Index>
+    constexpr std::array<PS2Runtime::RecompiledFunction, sizeof...(Index)> onEntries(std::index_sequence<Index...>)
+    {
+        return {&onEntry<Index>...};
+    }
+
     constexpr auto kEntries = entries(std::make_index_sequence<kMostFunctions>{});
+    constexpr auto kOnEntries = onEntries(std::make_index_sequence<kMostFunctions>{});
 
     // ---- What was done, in the log --------------------------------------------
     void report(const char *when)
@@ -1478,15 +1635,23 @@ namespace
             const Slot &slot = g_slots[index];
             std::fprintf(stderr, "[native] %08x %-28s calls %llu", slot.function.address, slot.function.name,
                          static_cast<unsigned long long>(slot.calls));
+            // The milliseconds are of every run: the timed ones' times
+            // and as many more as were not timed (`on` times a few).
             if (slot.bodyTimed != 0u)
-                std::fprintf(stderr, " | body %llu calls %.1f ms %.0f ns/call", static_cast<unsigned long long>(slot.bodyTimed),
-                             static_cast<double>(slot.bodyTicks) * nsPerTick / 1e6,
+                std::fprintf(stderr, " | body %llu calls %.1f ms %.0f ns/call", static_cast<unsigned long long>(slot.bodyRuns),
+                             static_cast<double>(slot.bodyTicks) * nsPerTick / 1e6 *
+                                 (static_cast<double>(slot.bodyRuns) / static_cast<double>(slot.bodyTimed)),
                              static_cast<double>(slot.bodyTicks) * nsPerTick / static_cast<double>(slot.bodyTimed));
+            else if (slot.bodyRuns != 0u)
+                std::fprintf(stderr, " | body %llu calls, none timed", static_cast<unsigned long long>(slot.bodyRuns));
             if (slot.originalTimed != 0u)
                 std::fprintf(stderr, " | original %llu calls %.1f ms %.0f ns/call",
-                             static_cast<unsigned long long>(slot.originalTimed),
-                             static_cast<double>(slot.originalTicks) * nsPerTick / 1e6,
+                             static_cast<unsigned long long>(slot.originalRuns),
+                             static_cast<double>(slot.originalTicks) * nsPerTick / 1e6 *
+                                 (static_cast<double>(slot.originalRuns) / static_cast<double>(slot.originalTimed)),
                              static_cast<double>(slot.originalTicks) * nsPerTick / static_cast<double>(slot.originalTimed));
+            else if (slot.originalRuns != 0u)
+                std::fprintf(stderr, " | original %llu calls, none timed", static_cast<unsigned long long>(slot.originalRuns));
             if (g_mode == Mode::Check && slot.bodyOn)
                 std::fprintf(stderr, " | checked %llu, where the original left %llu (not comparable %llu), leave tests %llu (dropped %llu), deep %llu, MISMATCHES %llu",
                              static_cast<unsigned long long>(slot.checked), static_cast<unsigned long long>(slot.leftChecked),
@@ -1594,6 +1759,14 @@ void ps2x::native::install(PS2Runtime &runtime, const char *environment, const c
     g_recordFromTick = ticksOf("_RECORD_FROM", 0.0);
     g_recordBursts = numberOf("_RECORD_BURSTS", 8u);
     g_standInEvery = std::max(1u, numberOf("_IDENTITY_EVERY", 1u));
+    // One call in a power of two, at least as many as asked for.
+    {
+        const uint32_t every = std::max(1u, numberOf("_TIME_EVERY", 16u));
+        uint64_t power = 1u;
+        while (power < every)
+            power *= 2u;
+        g_timeMask = power - 1u;
+    }
     if (const char *plant = setting("_IDENTITY_PLANT"))
     {
         static const struct
@@ -1654,9 +1827,7 @@ void ps2x::native::install(PS2Runtime &runtime, const char *environment, const c
         // there is kept, to run instead of the body or beside it.
         const PS2Runtime::RecompiledFunction original =
             runtime.hasFunction(function.address) ? runtime.lookupFunction(function.address) : nullptr;
-        if (original)
-            runtime.registerFunction(function.address, kEntries[g_slotCount]);
-        else
+        if (!original)
         {
             std::fprintf(stderr, "[native] %08x %s: the game has no function there\n", function.address, function.name);
             continue;
@@ -1667,15 +1838,22 @@ void ps2x::native::install(PS2Runtime &runtime, const char *environment, const c
                       std::find(skipped.begin(), skipped.end(), function.address) == skipped.end();
         slot.recorded = !g_recordFolder.empty();
         slot.wholeMemory = function.body == &standIn;
+        // A body that runs, with nothing to record, takes the short path.
+        const bool lean = slot.bodyOn && g_mode == Mode::On && !slot.recorded;
+        runtime.registerFunction(function.address, (lean ? kOnEntries : kEntries)[g_slotCount]);
         ++g_slotCount;
     }
+    makeOnFrames(runtime);
 
     g_startTicks = ticksNow();
     g_startTime = std::chrono::steady_clock::now();
     std::atexit(&reportAtExit);
     static const char *const modes[] = {"off", "on", "check", "time"};
-    std::fprintf(stderr, "[native] %s=%s: %zu functions%s%s\n", g_environment.c_str(), modes[static_cast<int>(g_mode)], g_slotCount,
+    std::fprintf(stderr, "[native] %s=%s: %zu functions%s%s", g_environment.c_str(), modes[static_cast<int>(g_mode)], g_slotCount,
                  g_recordFolder.empty() ? "" : ", recording to ", g_recordFolder.c_str());
+    if (g_mode == Mode::On)
+        std::fprintf(stderr, ", one call in %llu timed", static_cast<unsigned long long>(g_timeMask + 1u));
+    std::fprintf(stderr, "\n");
 }
 
 void ps2x::native::frame(int64_t tick)
