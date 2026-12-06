@@ -226,10 +226,26 @@ given:
 | `<NAME>_CHECK_EVERY=n`, `<NAME>_DEEP=n`, `<NAME>_YIELD=n` | check every nth call; compare the whole of memory every nth; make a body leave at a checkpoint every nth, as it must when the scheduler asks |
 | `<NAME>_SHOWN=n` | how many mismatches of a function are printed with what differed (4); the rest are only counted |
 | `<NAME>_RECORD=<folder>` (with `_RECORD_ADDR`, `_RECORD_CALLS`, `_RECORD_EVERY`, `_RECORD_FROM`, `_RECORD_BURSTS`) | saves calls and what the original made of them, for tests of a body that run without the game |
+| `<NAME>_IDENTITY=addr,addr` (with `_IDENTITY_EVERY=n`, `_IDENTITY_PLANT=register\|memory\|cycles\|end`) | a stand-in body for each of these functions, which runs the generated function itself the way a body runs guest code; checked over all of main memory (every nth call), it tests the harness; a plant changes one thing after it, which the check has to find every time |
 | `<NAME>_REPORT=<seconds>` | how often the counts and times are printed |
 
 A summary is printed when the game ends: calls, calls a body declined (the
 original ran), calls checked, mismatches, and the time a call took.
+
+Functions that call functions. A body may call other functions
+(`Machine::call`, `jump`, `jumpByTable`: what the function table has at the
+address runs, generated code or another body, with the cycles the
+original's call lets go by) and may stand for a function that calls itself
+or whose callees come back through the scheduler (`Machine::reentered`,
+`Machine::detached`: the call then ends as the original's does, its callers
+going back to the scheduler too). Registered functions may call one
+another: every call checked or recorded keeps its own state. The original of
+a call that is checked, timed or recorded is followed to the call's end as
+the scheduler follows it; a body checked runs with the scheduler's clock in a
+dry run (`EeScheduler::DryRun`), so guest code it calls lets no time go by
+for real. What such code does beyond the EE's memory and registers (a
+transfer to VIF1, the GIF or the IOP, a syscall that waits) cannot be held
+back: a body that calls such a function cannot be checked.
 
 ## Achievements
 

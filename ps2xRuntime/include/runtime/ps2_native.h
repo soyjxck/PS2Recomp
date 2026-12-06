@@ -25,6 +25,21 @@
 //  - To decide before it writes anything. A body that meets a case it was
 //    not written for returns false with nothing changed, and the original
 //    runs instead.
+//  - The same way out of the call. Generated code returns to its caller in
+//    the host, which goes on with it, unless the call came back through the
+//    scheduler: a function that calls itself (the recompiler made that call
+//    a goto, so the inner return leaves the generated function and the
+//    scheduler enters it again at the address returned to), or a callee that
+//    did so. From then on its callers in the host have given up too, and
+//    the scheduler enters each again at its return address, 8 cycles each.
+//    A body says where the original does so (Machine::reentered(), or a
+//    Machine::call() that came back that way), and the harness has its
+//    callers go back to the scheduler as the original's do.
+//
+// A body may call other functions (Machine::call(), jump()): what the
+// function table has at the address runs, generated code or another body,
+// on the machine as the body has left it, with the cycles the original's
+// call lets go by.
 
 #include "ps2_runtime.h"
 #include "runtime/ps2_memory.h"
@@ -92,6 +107,64 @@ namespace ps2x::native
             return false;
         }
 
+        // ---- Functions that call functions ---------------------------------
+        // A call (jal) where the original makes one. The body has first put
+        // everything as the original has it there: ra the address after the
+        // delay slot, the delay slot done, the arguments, its own frame
+        // written, branch_pc and in_delay_slot as generated code leaves them
+        // at a call. 8 cycles go by, as at the dispatch of generated code;
+        // then what the function table has at the address runs (generated
+        // code, or another body), and is followed through the scheduler if
+        // it comes back that way, until it is back at ra with the stack
+        // where it was. True: it has returned and the body goes on from ra.
+        // False: the scheduler wants the thread first (at the dispatch, with
+        // ctx->pc at the callee, or somewhere inside it): the body returns
+        // true at once with the context as it is, and the original function
+        // is what finishes the call from ra once the callee is done. (A
+        // callee that came back through the scheduler leaves the body's call
+        // to end that way too: see `detached`. Its return costs 8 cycles
+        // more, the scheduler's entering the original again at ra, and that
+        // is a place the body can be left at, with ctx->pc at ra.)
+        bool call(uint32_t address) { return enterGuest != nullptr && enterGuest(*this, address, kCall); }
+        // A jump to another function's start that the recompiler made a
+        // direct call of it (`j`, with a return after it in the generated
+        // code): no cycles go by, and what the table has at the address runs
+        // in the place of the rest of the function (ra and the stack as the
+        // original has them at its `j`), followed as call() follows a callee
+        // until it is back at ra with the stack as it was here. The body
+        // returns true right after it, whatever this says (true: the call is
+        // back at its caller). The same, with ra, the arguments and the frame
+        // set as at an inner call of a function that calls itself (a goto in
+        // the generated code: no cycles either), hands that inner call to the
+        // table's entry for the function, the body again or its original;
+        // when it is true, reentered() follows, as the inner return does.
+        bool jump(uint32_t address) { return enterGuest != nullptr && enterGuest(*this, address, kJump); }
+        // A jump that generated code sends to the scheduler (`jr` through a
+        // register other than ra, or `j` to an address that is not a
+        // function's start): 8 cycles at the jump, the callers go back to the
+        // scheduler, which enters the target after 8 more. As jump().
+        bool jumpByTable(uint32_t address) { return enterGuest != nullptr && enterGuest(*this, address, kJumpByTable); }
+        // The original returns to the scheduler here and is entered again by
+        // it at the address it returned to: in a function that calls itself,
+        // every return of an inner call. 8 cycles go by; true when the body
+        // has to leave, with everything as the original has it after that
+        // return and ctx->pc at the address returned to. From the first such
+        // return on, the body's call ends as the original's does (`detached`).
+        bool reentered()
+        {
+            detached = true;
+            return checkpoint(8u);
+        }
+        // The body's call ends through the scheduler (its callers give up
+        // and are entered again by it): set by reentered() and by a call()
+        // or jump() that came back that way; the harness's to read.
+        bool detached = false;
+        // Without generated code to run (a test of bodies alone) call() and
+        // the jumps say false.
+        static constexpr uint32_t kCall = 0u;
+        static constexpr uint32_t kJump = 1u;
+        static constexpr uint32_t kJumpByTable = 2u;
+
         // The harness's side.
         void *host = nullptr;
         uint32_t *(*ioSlot)(Machine &, uint32_t) = nullptr;
@@ -102,6 +175,7 @@ namespace ps2x::native
         void (*onVu0CodeWritten)(Machine &) = nullptr;
         void (*onDmaWroteRam)(Machine &, uint32_t, uint32_t) = nullptr;
         void (*onDeclined)(Machine &, const char *) = nullptr;
+        bool (*enterGuest)(Machine &, uint32_t address, uint32_t how) = nullptr;
     };
 
     // The parts of main memory a call may write, for the check: guest

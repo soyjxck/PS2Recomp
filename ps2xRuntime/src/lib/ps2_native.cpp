@@ -9,9 +9,18 @@
 //   <NAME>=time    the originals run, timed like the bodies
 //
 // and <NAME>_SKIP, _CHECK_EVERY, _DEEP, _YIELD, _SHOWN, _RECORD (with _RECORD_ADDR,
-// _RECORD_CALLS, _RECORD_EVERY, _RECORD_FROM, _RECORD_BURSTS) and _REPORT,
-// each explained where it is read. The game's documents say what the lines
-// printed mean.
+// _RECORD_CALLS, _RECORD_EVERY, _RECORD_FROM, _RECORD_BURSTS), _IDENTITY (with
+// _IDENTITY_EVERY, _IDENTITY_PLANT) and _REPORT, each explained where it is read. The game's
+// documents say what the lines printed mean.
+//
+// Functions that call functions. Registered functions may call one another:
+// each call that is checked or recorded has its own state (a frame, by
+// depth). A registered function called inside a run that is thrown away
+// afterwards (a body checked, a leave tested: a dry run) runs its original
+// there and is not counted; called inside a call that is checked, recorded
+// or timed for real, it is checked, recorded or timed in its own right.
+// The original of a call that is checked, recorded or timed is followed to
+// the call's end, through the scheduler if it goes that way (follow()).
 
 #include "runtime/ps2_native.h"
 #include "runtime/ee_scheduler.h"
@@ -23,6 +32,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -30,6 +40,11 @@
 #if defined(_MSC_VER)
 #include <intrin.h>
 #endif
+
+// ps2_runtime.cpp: whether the thread running guest code is on its way back
+// to the scheduler, and saying so.
+bool ps2xGuestUnwinding() noexcept;
+void ps2xSetGuestUnwinding(bool unwinding) noexcept;
 
 namespace
 {
@@ -46,6 +61,12 @@ namespace
     constexpr size_t kMostFunctions = 256u;
     constexpr uint32_t kPageBytes = 4096u;
     constexpr uint32_t kPages = PS2_RAM_SIZE / kPageBytes;
+    // A dry run that has not come to its end after this many cycles is given
+    // up (it leaves there): code that waits for something only time or
+    // another thread brings would wait for ever in a run where time stands
+    // still. About a second of the EE's time, ten thousand times the longest
+    // call measured so far.
+    constexpr uint64_t kDryRunLimit = 1ull << 28;
     // <NAME>_SHOWN=<n>: how many mismatches of a function are printed with
     // what differed (and recorded, where calls are); the rest are counted.
     uint32_t g_mismatchesShown = 4u;
@@ -64,6 +85,7 @@ namespace
         PS2Runtime::RecompiledFunction original = nullptr;
         bool bodyOn = false;  // the body is used (it has one, and is not skipped)
         bool recorded = false;
+        bool wholeMemory = false; // checked over all of main memory (a stand-in: it has no footprint)
         uint64_t calls = 0;
         uint64_t declined = 0;     // the body said no: the original ran
         uint64_t left = 0;         // the body left at a checkpoint that was due
@@ -74,6 +96,7 @@ namespace
         uint64_t deepChecks = 0;
         uint64_t mismatches = 0;
         uint64_t recordedCalls = 0;
+        uint64_t throughScheduler = 0; // calls that ended through the scheduler (the body's, or the original's followed)
         uint64_t bodyTicks = 0;
         uint64_t originalTicks = 0;
         uint64_t bodyTimed = 0;
@@ -99,6 +122,9 @@ namespace
     bool g_finalReported = false;
     uint64_t g_startTicks = 0u;
     std::chrono::steady_clock::time_point g_startTime;
+    // The dry run that is open, if one is: registered functions called in it
+    // run their originals.
+    EeScheduler::DryRun *g_dry = nullptr;
 
     uint64_t ticksNow()
     {
@@ -107,6 +133,11 @@ namespace
 #else
         return static_cast<uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count());
 #endif
+    }
+
+    bool completed(const R5900Context *ctx, uint32_t returnAddress, uint32_t stack)
+    {
+        return ctx->pc == returnAddress && get32(ctx, 29) == stack;
     }
 
     // ---- The machine, for a body ---------------------------------------------
@@ -120,13 +151,37 @@ namespace
     {
         PS2Runtime *runtime = nullptr;
         Slot *slot = nullptr;
-        // A dry run: time is counted and not let go by, nothing outside the
-        // machine's memory and registers is told of what happens.
-        bool dry = false;
-        uint32_t cycles = 0u;
-        uint32_t leaveAt = 0u; // dry: the checkpoint at which the body has to leave, in cycles gone by; 0 none
+        R5900Context *ctx = nullptr;
+        // A dry run: time is counted in it and not let go by, and nothing
+        // outside the machine's memory and registers is told of what happens.
+        // nullptr: the body runs for real.
+        EeScheduler::DryRun *dry = nullptr;
         uint32_t dmaStarts = 0u;
         uint32_t codeWrites = 0u;
+    };
+
+    // A dry run open from here to the end of the scope: the scheduler counts
+    // its time apart, registered functions run their originals in it, and
+    // whatever it says of the thread's way back to the scheduler is forgotten
+    // at its end.
+    struct DryUse
+    {
+        EeScheduler::DryRun *was;
+        bool unwinding;
+
+        explicit DryUse(EeScheduler::DryRun &run)
+            : was(EeScheduler::exchangeDryRun(&run)), unwinding(ps2xGuestUnwinding())
+        {
+            g_dry = &run;
+        }
+        ~DryUse()
+        {
+            EeScheduler::exchangeDryRun(was);
+            g_dry = was;
+            ps2xSetGuestUnwinding(unwinding);
+        }
+        DryUse(const DryUse &) = delete;
+        DryUse &operator=(const DryUse &) = delete;
     };
 
     uint32_t *ioSlot(Machine &machine, uint32_t address)
@@ -155,9 +210,14 @@ namespace
     bool checkpointDue(Machine &machine, uint32_t cycles)
     {
         Host &host = *static_cast<Host *>(machine.host);
-        host.cycles += cycles;
         if (host.dry)
-            return host.leaveAt != 0u && host.cycles >= host.leaveAt;
+        {
+            // The same count as the scheduler's for generated code in the run.
+            host.dry->cycles += cycles;
+            const bool due = host.dry->leaveAt != 0u && host.dry->cycles >= host.dry->leaveAt;
+            host.dry->dues += due ? 1u : 0u;
+            return due;
+        }
         return host.runtime->eeCheckpointDue(cycles);
     }
 
@@ -212,6 +272,120 @@ namespace
         }
     }
 
+    // ---- Guest code, followed to the end of a call ------------------------------
+    enum class Outcome
+    {
+        Returned,         // back at the caller, which goes on with it
+        ThroughScheduler, // back at the caller's return address by way of the scheduler: the callers give up
+        Left              // left where the scheduler wanted the thread: it goes on from ctx->pc
+    };
+
+    uint64_t duesSoFar(const EeScheduler::DryRun *dry)
+    {
+        return dry ? dry->dues : EeScheduler::checkpointsDue();
+    }
+
+    // Guest code entered by `first` (ctx->pc where it is entered, whatever
+    // was due before that let go by), and then followed as the scheduler
+    // follows it, until the call that returns to `returnAddress` with the
+    // stack at `stack` is back there or a checkpoint is due. Generated code
+    // comes back to the scheduler without a checkpoint due when a function
+    // that calls itself returns from an inner call (the call was made a goto,
+    // the return leaves the generated function), when it jumps to another
+    // function by the scheduler, and from then on at every return of the
+    // functions above that: EeScheduler::run() then enters the table's
+    // function at ctx->pc after 8 cycles (kGuestDispatchCycles), and so does
+    // this, counting the entries in `entries`. What the scheduler would do at
+    // such a moment besides (an event posted from another thread, a thread
+    // switch asked for without a checkpoint) waits for the next checkpoint
+    // that is due, as it does in a function that does not return through the
+    // scheduler. `atStart`: `first` is entered at a function's start, as by a
+    // call (and a host function there, which never touches pc, has returned
+    // when it comes back with pc where it was, as dispatchGuestBranch has it).
+    Outcome follow(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime, PS2Runtime::RecompiledFunction first,
+                   uint32_t returnAddress, uint32_t stack, const EeScheduler::DryRun *dry, uint32_t &entries,
+                   bool atStart = true)
+    {
+        const uint64_t dues = duesSoFar(dry);
+        const uint32_t entryPc = ctx->pc;
+        first(rdram, ctx, runtime);
+        if (atStart && duesSoFar(dry) == dues && ctx->pc == entryPc && !ps2xGuestUnwinding())
+            ctx->pc = returnAddress;
+        for (bool through = false;; through = true)
+        {
+            if (duesSoFar(dry) != dues)
+                return Outcome::Left;
+            if (completed(ctx, returnAddress, stack))
+                return through || ps2xGuestUnwinding() ? Outcome::ThroughScheduler : Outcome::Returned;
+            if (ctx->pc == 0u || !runtime->hasFunction(ctx->pc) || runtime->isStopRequested())
+            {
+                // The scheduler's to deal with.
+                ps2xSetGuestUnwinding(true);
+                return Outcome::Left;
+            }
+            const PS2Runtime::RecompiledFunction next = runtime->lookupFunction(ctx->pc);
+            ++entries;
+            if (runtime->eeCheckpointDue(EeScheduler::kGuestDispatchCycles))
+                return Outcome::Left;
+            next(rdram, ctx, runtime);
+        }
+    }
+
+    // Machine::call(), jump() and jumpByTable(); `function` in the place of
+    // what the table has at the address, where one is given.
+    bool enterGuestWith(Machine &machine, uint32_t address, uint32_t how, PS2Runtime::RecompiledFunction function)
+    {
+        Host &host = *static_cast<Host *>(machine.host);
+        R5900Context *ctx = host.ctx;
+        PS2Runtime *runtime = host.runtime;
+        const uint32_t returnAddress = get32(ctx, 31);
+        const uint32_t stack = get32(ctx, 29);
+        ctx->pc = address;
+        // A call and a jump by the table are dispatched: 8 cycles, and a
+        // place to be left at with pc at the target.
+        if (how != Machine::kJump && machine.checkpoint(EeScheduler::kGuestDispatchCycles))
+            return false;
+        if (how == Machine::kJumpByTable)
+        {
+            // The callers give up, and the scheduler enters the target.
+            machine.detached = true;
+            if (machine.checkpoint(EeScheduler::kGuestDispatchCycles))
+                return false;
+        }
+        if (function == nullptr)
+        {
+            if (!runtime->hasFunction(address))
+            {
+                ps2xSetGuestUnwinding(true);
+                return false;
+            }
+            function = runtime->lookupFunction(address);
+        }
+        // Guest code is entered: whatever was unwinding has arrived.
+        ps2xSetGuestUnwinding(false);
+        uint32_t entries = 0u;
+        const Outcome outcome = follow(machine.rdram, ctx, runtime, function, returnAddress, stack, host.dry, entries);
+        if (outcome == Outcome::Left)
+            return false;
+        // The body goes on running guest code (or returns at once, after a
+        // jump, when the harness says what its callers do).
+        ps2xSetGuestUnwinding(false);
+        if (outcome == Outcome::ThroughScheduler)
+        {
+            machine.detached = true;
+            // The caller's host frame is gone: the scheduler enters the
+            // original again at ra, and the body goes on in its place.
+            if (how == Machine::kCall && machine.checkpoint(EeScheduler::kGuestDispatchCycles))
+                return false;
+        }
+        return true;
+    }
+
+    bool enterGuest(Machine &machine, uint32_t address, uint32_t how)
+    {
+        return enterGuestWith(machine, address, how, nullptr);
+    }
+
     Machine machineFor(Host &host)
     {
         PS2Memory &memory = host.runtime->memory();
@@ -230,6 +404,7 @@ namespace
         machine.onVu0CodeWritten = &onVu0CodeWritten;
         machine.onDmaWroteRam = &onDmaWroteRam;
         machine.onDeclined = &onDeclined;
+        machine.enterGuest = &enterGuest;
         return machine;
     }
 
@@ -247,6 +422,34 @@ namespace
         std::vector<uint8_t> ram;                      // the footprint's ranges, one after another
         uint64_t codeGeneration = 0u;
         uint64_t dmaStarts = 0u;
+    };
+
+    // What one call that is checked or recorded keeps: one of these for each
+    // such call under way, by depth, made at a depth's first use and kept.
+    struct Frame
+    {
+        State before, body, original, bodyLeft;
+        std::vector<uint8_t> all;   // main memory before the call (a deep or whole check, a recording)
+        std::vector<uint8_t> spare; // main memory as one side left it (a whole check)
+    };
+    std::vector<std::unique_ptr<Frame>> g_frames;
+    size_t g_depth = 0u;
+
+    struct FrameUse
+    {
+        Frame &frame;
+
+        FrameUse() : frame(take()) {}
+        ~FrameUse() { --g_depth; }
+        FrameUse(const FrameUse &) = delete;
+        FrameUse &operator=(const FrameUse &) = delete;
+
+        static Frame &take()
+        {
+            if (g_depth == g_frames.size())
+                g_frames.push_back(std::make_unique<Frame>());
+            return *g_frames[g_depth++];
+        }
     };
 
     void keepRanges(const Ranges &ranges, Machine &machine, std::vector<uint8_t> &kept)
@@ -402,13 +605,12 @@ namespace
     // One field among the I/O registers changes by the clock alone: GIF_STAT's
     // FQC, which PS2Memory::advanceEeTimers clears whenever it brings the
     // timers up to date. The checkpoints of a run for real make that happen
-    // and those of a dry run do not, and the original's second run of
-    // <NAME>_YIELD makes it happen once more: so of two outcomes of one call
-    // one may have the field as it was before the call and the other have it
-    // clear, and that is time's doing, not the function's (with the bodies on
-    // the same checkpoints clear it as the original's do). A register that
-    // was written is still a difference: each side has to hold what was
-    // there before the call, with the field or without it.
+    // and those of a dry run do not: so of two outcomes of one call one may
+    // have the field as it was before the call and the other have it clear,
+    // and that is time's doing, not the function's (with the bodies on the
+    // same checkpoints clear it as the original's do). A register that was
+    // written is still a difference: each side has to hold what was there
+    // before the call, with the field or without it.
     //
     // Nothing else here is the clock's. The timers' counts and modes are
     // kept apart from these registers, and every other write to them is a
@@ -496,6 +698,22 @@ namespace
         return runtime->eeScheduler().eeCycle();
     }
 
+    // The original of a call, for real, followed to the call's end. A call
+    // that ended through the scheduler leaves its callers on their way back
+    // to it, as the original alone does.
+    Outcome runWhole(Slot &slot, uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime, uint32_t returnAddress,
+                     uint32_t stack)
+    {
+        uint32_t entries = 0u;
+        const Outcome outcome = follow(rdram, ctx, runtime, slot.original, returnAddress, stack, nullptr, entries);
+        if (outcome == Outcome::ThroughScheduler)
+        {
+            ps2xSetGuestUnwinding(true);
+            ++slot.throughScheduler;
+        }
+        return outcome;
+    }
+
     // ---- Recording -------------------------------------------------------------
     // <NAME>_RECORD=<folder>: calls of the functions that have a
     // body, and of <NAME>_RECORD_ADDR=<addr>[,<addr>...], written
@@ -504,7 +722,9 @@ namespace
     // (base_<n>.bin) and, for each call, the pages that differ from it; so
     // calls are taken a few frames at a time, RECORD_CALLS of each function
     // (6) every RECORD_EVERY emulated seconds (20) from RECORD_FROM on, at
-    // most RECORD_BURSTS times (8).
+    // most RECORD_BURSTS times (8). The original is followed to the call's
+    // end; a call recorded inside another that is recorded is written too,
+    // with its own "before".
     std::string g_recordFolder;
     uint32_t g_recordCalls = 6u;
     uint64_t g_recordEveryTicks = 20u * 60u;
@@ -518,8 +738,17 @@ namespace
     uint32_t g_recordIndex = 0u;
     uint32_t g_recordDice = 12345u;
     std::vector<uint8_t> g_base;
-    std::vector<uint8_t> g_before;
+    std::vector<uint8_t> g_before; // a mismatch's main memory before the call
     constexpr uint64_t kBurstTicks = 3u;
+    // A record's flags: the original left in the middle; its call ended
+    // through the scheduler (its callers gave up).
+    constexpr uint32_t kRecordLeft = 1u;
+    constexpr uint32_t kRecordThroughScheduler = 2u;
+
+    uint32_t recordFlags(Outcome outcome)
+    {
+        return outcome == Outcome::Left ? kRecordLeft : outcome == Outcome::ThroughScheduler ? kRecordThroughScheduler : 0u;
+    }
 
     void writeWord(FILE *file, uint32_t value) { std::fwrite(&value, sizeof(value), 1, file); }
 
@@ -571,9 +800,11 @@ namespace
 
     // One call: main memory as it was (against the image last written) and
     // as it is, the rest of the machine before and after, the cycles the
-    // original let go by, and whether it left in the middle.
+    // original let go by, and how it ended (`flags`: kRecordLeft, the
+    // original left in the middle; kRecordThroughScheduler, its call ended
+    // through the scheduler).
     void writeRecord(Slot &slot, const uint8_t *ramBefore, const State &before, const uint8_t *ramAfter, const State &after,
-                     uint32_t cycles, bool leftInTheMiddle, const char *kind)
+                     uint32_t cycles, uint32_t flags, const char *kind)
     {
         char path[512];
         std::snprintf(path, sizeof(path), "%s/%08x_%s%05u.rec", g_recordFolder.c_str(), slot.function.address, kind,
@@ -586,7 +817,7 @@ namespace
         writeWord(file, slot.function.address);
         writeWord(file, g_baseIndex);
         writeWord(file, cycles);
-        writeWord(file, leftInTheMiddle ? 1u : 0u);
+        writeWord(file, flags);
         writeWord(file, static_cast<uint32_t>(sizeof(R5900Context)));
         writeWord(file, static_cast<uint32_t>(sizeof(VIFRegisters)));
         writeState(file, before);
@@ -597,11 +828,6 @@ namespace
         writePages(file, ramAfter, ramBefore);
         std::fclose(file);
         ++slot.recordedCalls;
-    }
-
-    bool completed(const R5900Context *ctx, uint32_t returnAddress, uint32_t stack)
-    {
-        return ctx->pc == returnAddress && get32(ctx, 29) == stack;
     }
 
     // Is this call one to record? Bursts start by the emulated clock; in
@@ -639,17 +865,18 @@ namespace
 
     void recordCall(Slot &slot, uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
     {
-        static State before, after;
+        FrameUse use;
+        Frame &frame = use.frame;
         PS2Memory &memory = runtime->memory();
         const uint32_t returnAddress = get32(ctx, 31);
         const uint32_t stack = get32(ctx, 29);
-        g_before.assign(rdram, rdram + PS2_RAM_SIZE);
-        keep(before, ctx, memory);
+        frame.all.assign(rdram, rdram + PS2_RAM_SIZE);
+        keep(frame.before, ctx, memory);
         const uint64_t cycleBefore = cycleNow(runtime);
-        slot.original(rdram, ctx, runtime);
+        const Outcome outcome = runWhole(slot, rdram, ctx, runtime, returnAddress, stack);
         const uint32_t cycles = static_cast<uint32_t>(cycleNow(runtime) - cycleBefore);
-        keep(after, ctx, memory);
-        writeRecord(slot, g_before.data(), before, rdram, after, cycles, !completed(ctx, returnAddress, stack), "");
+        keep(frame.original, ctx, memory);
+        writeRecord(slot, frame.all.data(), frame.before, rdram, frame.original, cycles, recordFlags(outcome), "");
     }
 
     // ---- Checking --------------------------------------------------------------
@@ -672,7 +899,7 @@ namespace
     // recording, where a folder for them was given. Main memory before the
     // call is what it is now with the footprint's ranges as they were.
     void recordMismatch(Slot &slot, uint8_t *rdram, Machine &machine, const Ranges &ranges, const State &before,
-                        const State &after, uint32_t cycles, bool leftInTheMiddle)
+                        const State &after, uint32_t cycles, uint32_t flags)
     {
         if (g_recordFolder.empty() || slot.mismatches > g_mismatchesShown)
             return;
@@ -683,7 +910,7 @@ namespace
         putRanges(ranges, machine, now);
         if (!writeBase(g_before.data()))
             return;
-        writeRecord(slot, g_before.data(), before, rdram, after, cycles, leftInTheMiddle, "mismatch");
+        writeRecord(slot, g_before.data(), before, rdram, after, cycles, flags, "mismatch");
         std::fprintf(stderr, "[native]     the call is in %s/%08x_mismatch%05u.rec\n", g_recordFolder.c_str(),
                      slot.function.address, g_recordIndex);
     }
@@ -720,193 +947,369 @@ namespace
             reportMismatch(slot, "in what is written", report);
     }
 
+    const char *endedAs(Outcome outcome)
+    {
+        return outcome == Outcome::ThroughScheduler ? "through the scheduler" : "at its caller";
+    }
+
     void checkCall(Slot &slot, uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
     {
-        static State before, body, original, bodyLeft;
-        static std::vector<uint8_t> all;
+        FrameUse use;
+        Frame &frame = use.frame;
         PS2Memory &memory = runtime->memory();
         const uint32_t returnAddress = get32(ctx, 31);
         const uint32_t stack = get32(ctx, 29);
 
+        EeScheduler::DryRun dry;
+        dry.leaveAt = kDryRunLimit;
         Host host;
         host.runtime = runtime;
-        host.dry = true;
+        host.ctx = ctx;
+        host.dry = &dry;
         Machine machine = machineFor(host);
         Ranges ranges;
         if (slot.function.footprint)
             slot.function.footprint(*ctx, machine, ranges);
         host.slot = &slot; // from here on the reasons a call is declined for are counted
-        const bool deep = g_deepEvery != 0u && (slot.checked + slot.declined) % g_deepEvery == 0u;
+        // A stand-in has no footprint: all of main memory is compared, always.
+        const bool whole = slot.wholeMemory;
+        const bool deep = !whole && g_deepEvery != 0u && (slot.checked + slot.declined) % g_deepEvery == 0u;
 
-        keep(before, ctx, memory);
-        keepRanges(ranges, machine, before.ram);
-        if (deep)
-            all.assign(rdram, rdram + PS2_RAM_SIZE);
+        keep(frame.before, ctx, memory);
+        keepRanges(ranges, machine, frame.before.ram);
+        if (deep || whole)
+            frame.all.assign(rdram, rdram + PS2_RAM_SIZE);
 
-        // The body, with time standing still.
-        uint64_t start = ticksNow();
-        const bool taken = slot.function.body(rdram, ctx, machine);
-        slot.bodyTicks += ticksNow() - start;
-        ++slot.bodyTimed;
+        // The body, with time standing still. Guest code it calls runs in the
+        // same dry run: its DMA starts and VU0 code writes are the memory's.
+        const uint64_t startsBefore = memory.dmaStartCount();
+        const uint64_t generationBefore = memory.getVU0CodeGeneration();
+        bool taken;
+        {
+            DryUse open(dry);
+            const uint64_t start = ticksNow();
+            taken = slot.function.body(rdram, ctx, machine);
+            slot.bodyTicks += ticksNow() - start;
+            ++slot.bodyTimed;
+        }
         if (!taken)
         {
             // It may not have touched a thing.
-            keep(body, ctx, memory);
-            keepRanges(ranges, machine, body.ram);
-            const std::string report = compare(body, before, before, ranges);
+            keep(frame.body, ctx, memory);
+            keepRanges(ranges, machine, frame.body.ram);
+            const std::string report = compare(frame.body, frame.before, frame.before, ranges);
             if (!report.empty())
                 reportMismatch(slot, "in a call the body declined, which it had changed", report);
-            put(before, ctx, memory);
-            putRanges(ranges, machine, before.ram);
+            put(frame.before, ctx, memory);
+            putRanges(ranges, machine, frame.before.ram);
+            if (whole)
+                std::memcpy(rdram, frame.all.data(), PS2_RAM_SIZE);
             ++slot.declined;
             slot.original(rdram, ctx, runtime);
             return;
         }
-        keep(body, ctx, memory);
-        keepRanges(ranges, machine, body.ram);
-        const uint32_t bodyCycles = host.cycles;
-        const uint32_t bodyStarts = host.dmaStarts;
-        const uint32_t bodyCodeWrites = host.codeWrites;
-        if (deep)
+        // A body that did not come back to the caller and was not told to
+        // leave (only the dry run's limit tells it so here).
+        const bool bodyUnended = !completed(ctx, returnAddress, stack);
+        const uint32_t bodyLeftAt = ctx->pc;
+        keep(frame.body, ctx, memory);
+        keepRanges(ranges, machine, frame.body.ram);
+        const uint64_t bodyCycles = dry.cycles;
+        const uint32_t bodyStarts = host.dmaStarts + static_cast<uint32_t>(memory.dmaStartCount() - startsBefore);
+        const uint32_t bodyCodeWrites = host.codeWrites + static_cast<uint32_t>(memory.getVU0CodeGeneration() - generationBefore);
+        const bool bodyDetached = machine.detached;
+        if (whole)
         {
             ++slot.deepChecks;
-            putRanges(ranges, machine, before.ram);
-            strayWrites(slot, "the body", rdram, all, ranges);
-            // Whatever it wrote, the original starts from what was there.
-            std::memcpy(rdram, all.data(), PS2_RAM_SIZE);
+            frame.spare.assign(rdram, rdram + PS2_RAM_SIZE);
+            std::memcpy(rdram, frame.all.data(), PS2_RAM_SIZE);
         }
-        put(before, ctx, memory);
-        putRanges(ranges, machine, before.ram);
+        else if (deep)
+        {
+            ++slot.deepChecks;
+            putRanges(ranges, machine, frame.before.ram);
+            strayWrites(slot, "the body", rdram, frame.all, ranges);
+            // Whatever it wrote, the original starts from what was there.
+            std::memcpy(rdram, frame.all.data(), PS2_RAM_SIZE);
+        }
+        put(frame.before, ctx, memory);
+        putRanges(ranges, machine, frame.before.ram);
 
-        // The original, for real.
+        // The original, for real, followed to the end of the call.
         const uint64_t cycleBefore = cycleNow(runtime);
-        start = ticksNow();
-        slot.original(rdram, ctx, runtime);
+        uint64_t start = ticksNow();
+        const Outcome outcome = runWhole(slot, rdram, ctx, runtime, returnAddress, stack);
         slot.originalTicks += ticksNow() - start;
         ++slot.originalTimed;
-        const uint32_t originalCycles = static_cast<uint32_t>(cycleNow(runtime) - cycleBefore);
-        keep(original, ctx, memory);
-        keepRanges(ranges, machine, original.ram);
+        const uint64_t originalCycles = cycleNow(runtime) - cycleBefore;
+        // What the original left of the thread's way back to the scheduler,
+        // which the runs after it must not change.
+        const bool unwinding = ps2xGuestUnwinding();
+        keep(frame.original, ctx, memory);
+        keepRanges(ranges, machine, frame.original.ram);
         if (deep)
         {
-            putRanges(ranges, machine, before.ram);
-            strayWrites(slot, "the original", rdram, all, ranges);
-            putRanges(ranges, machine, original.ram);
+            putRanges(ranges, machine, frame.before.ram);
+            strayWrites(slot, "the original", rdram, frame.all, ranges);
+            putRanges(ranges, machine, frame.original.ram);
         }
 
-        if (!completed(ctx, returnAddress, stack))
+        if (outcome == Outcome::Left)
         {
             // The original left at a checkpoint that was due. The body is
             // made to leave at the same one, and has to leave the same.
-            put(before, ctx, memory);
-            putRanges(ranges, machine, before.ram);
-            Host again;
-            again.runtime = runtime;
-            again.dry = true;
+            if (whole)
+            {
+                // Main memory as the original left it, kept; the body starts
+                // again from what was there before the call.
+                frame.spare.assign(rdram, rdram + PS2_RAM_SIZE);
+                std::memcpy(rdram, frame.all.data(), PS2_RAM_SIZE);
+            }
+            put(frame.before, ctx, memory);
+            putRanges(ranges, machine, frame.before.ram);
+            EeScheduler::DryRun again;
             again.leaveAt = originalCycles;
-            Machine second = machineFor(again);
-            const bool left = slot.function.body(rdram, ctx, second) && !completed(ctx, returnAddress, stack);
-            keep(bodyLeft, ctx, memory);
-            keepRanges(ranges, second, bodyLeft.ram);
-            put(original, ctx, memory);
-            putRanges(ranges, second, original.ram);
+            Host second;
+            second.runtime = runtime;
+            second.ctx = ctx;
+            second.dry = &again;
+            second.slot = &slot;
+            Machine leaving = machineFor(second);
+            bool left;
+            {
+                DryUse open(again);
+                left = slot.function.body(rdram, ctx, leaving) && !completed(ctx, returnAddress, stack);
+            }
+            keep(frame.bodyLeft, ctx, memory);
+            keepRanges(ranges, leaving, frame.bodyLeft.ram);
+            std::string memoryReport;
+            if (whole)
+            {
+                differs("main memory", rdram, frame.spare.data(), PS2_RAM_SIZE, memoryReport);
+                std::memcpy(rdram, frame.spare.data(), PS2_RAM_SIZE);
+            }
+            put(frame.original, ctx, memory);
+            putRanges(ranges, leaving, frame.original.ram);
+            ps2xSetGuestUnwinding(unwinding);
             if (!left || again.cycles != originalCycles)
             {
                 ++slot.unchecked;
-                char line[160];
-                std::snprintf(line, sizeof(line), "\n[native]     the original left after %u cycles at pc %08x; the body %s after %u",
-                              originalCycles, ctx->pc, left ? "left" : "did not leave", again.cycles);
+                char line[200];
+                std::snprintf(line, sizeof(line), "\n[native]     the original left after %llu cycles at pc %08x; the body %s after %llu",
+                              static_cast<unsigned long long>(originalCycles), ctx->pc, left ? "left" : "did not leave",
+                              static_cast<unsigned long long>(again.cycles));
                 reportMismatch(slot, "where the original left in the middle", line);
                 return;
             }
             ++slot.leftChecked;
-            const std::string report = compare(bodyLeft, original, before, ranges);
+            const std::string report = compare(frame.bodyLeft, frame.original, frame.before, ranges) + memoryReport;
             if (!report.empty())
             {
                 reportMismatch(slot, "where the original left in the middle", report);
-                recordMismatch(slot, rdram, second, ranges, before, original, originalCycles, true);
+                recordMismatch(slot, rdram, leaving, ranges, frame.before, frame.original,
+                               static_cast<uint32_t>(originalCycles), kRecordLeft);
             }
             return;
         }
 
         ++slot.checked;
-        std::string report = compare(body, original, before, ranges);
-        char line[160];
-        if (bodyCycles != originalCycles)
+        std::string report = compare(frame.body, frame.original, frame.before, ranges);
+        if (whole)
+            differs("main memory", frame.spare.data(), rdram, PS2_RAM_SIZE, report);
+        char line[200];
+        if (bodyUnended)
         {
-            std::snprintf(line, sizeof(line), "\n[native]     cycles: body %u original %u", bodyCycles, originalCycles);
+            std::snprintf(line, sizeof(line), "\n[native]     the body came back at pc %08x without being told to leave%s", bodyLeftAt,
+                          bodyCycles >= kDryRunLimit ? " (it ran past the dry run's limit)" : "");
             report += line;
         }
-        if (bodyStarts != static_cast<uint32_t>(original.dmaStarts - before.dmaStarts) ||
-            bodyCodeWrites != static_cast<uint32_t>(original.codeGeneration - before.codeGeneration))
+        if (bodyCycles != originalCycles)
+        {
+            std::snprintf(line, sizeof(line), "\n[native]     cycles: body %llu original %llu", static_cast<unsigned long long>(bodyCycles),
+                          static_cast<unsigned long long>(originalCycles));
+            report += line;
+        }
+        if (bodyStarts != static_cast<uint32_t>(frame.original.dmaStarts - frame.before.dmaStarts) ||
+            bodyCodeWrites != static_cast<uint32_t>(frame.original.codeGeneration - frame.before.codeGeneration))
         {
             std::snprintf(line, sizeof(line), "\n[native]     DMA starts: body %u original %u; VU0 code writes: body %u original %u",
-                          bodyStarts, static_cast<uint32_t>(original.dmaStarts - before.dmaStarts), bodyCodeWrites,
-                          static_cast<uint32_t>(original.codeGeneration - before.codeGeneration));
+                          bodyStarts, static_cast<uint32_t>(frame.original.dmaStarts - frame.before.dmaStarts), bodyCodeWrites,
+                          static_cast<uint32_t>(frame.original.codeGeneration - frame.before.codeGeneration));
+            report += line;
+        }
+        if (!bodyUnended && bodyDetached != (outcome == Outcome::ThroughScheduler))
+        {
+            std::snprintf(line, sizeof(line), "\n[native]     the call ended: body %s, original %s",
+                          endedAs(bodyDetached ? Outcome::ThroughScheduler : Outcome::Returned), endedAs(outcome));
             report += line;
         }
         if (!report.empty())
         {
             reportMismatch(slot, "", report);
-            recordMismatch(slot, rdram, machine, ranges, before, original, originalCycles, false);
+            recordMismatch(slot, rdram, machine, ranges, frame.before, frame.original, static_cast<uint32_t>(originalCycles),
+                           recordFlags(outcome));
             return;
         }
 
-        // <NAME>_YIELD: the body made to leave at one of its
-        // checkpoints and the original going on from there has to end as the
-        // original alone did. The original's second run lets its cycles go
-        // by a second time, so a run with this is not the run without it.
-        if (g_leaveEvery == 0u || slot.checked % g_leaveEvery != 0u || originalCycles < 32u)
+        // <NAME>_YIELD: the body made to leave at one of its checkpoints, at
+        // any cycle of the call, and the original followed from there as the
+        // scheduler would follow it (entered again at pc, 8 cycles a time, by
+        // every function it returns through), has to end as the original
+        // alone did. The original made to leave at the same cycle and
+        // followed the same way has to have left at the same place and to
+        // come to the end in the same cycles (leaving costs those entries,
+        // and how many depends on how deep the place is and on whether the
+        // original went by the scheduler there anyway). All of it dry, so a
+        // run with this is the run without it.
+        if (g_leaveEvery == 0u || slot.checked % g_leaveEvery != 0u || originalCycles == 0u)
             return;
         static uint32_t dice = 2463534242u;
         dice = dice * 1664525u + 1013904223u;
-        put(before, ctx, memory);
-        putRanges(ranges, machine, before.ram);
-        Host again;
-        again.runtime = runtime;
-        again.dry = true;
-        again.leaveAt = 32u * (1u + (dice >> 8) % (originalCycles / 32u));
-        Machine second = machineFor(again);
-        const bool left = slot.function.body(rdram, ctx, second) && !completed(ctx, returnAddress, stack);
-        if (left)
+        if (whole)
         {
-            const uint32_t leftAt = ctx->pc;
-            const uint64_t cycleMid = cycleNow(runtime);
-            // The table has the original at every address inside it.
-            const PS2Runtime::RecompiledFunction rest = runtime->hasFunction(leftAt) ? runtime->lookupFunction(leftAt) : nullptr;
-            if (rest)
-                rest(rdram, ctx, runtime);
-            const uint32_t restCycles = static_cast<uint32_t>(cycleNow(runtime) - cycleMid);
-            if (rest && completed(ctx, returnAddress, stack))
+            frame.spare.assign(rdram, rdram + PS2_RAM_SIZE);
+            std::memcpy(rdram, frame.all.data(), PS2_RAM_SIZE);
+        }
+        const uint64_t leaveAt = 1u + (dice >> 4) % originalCycles;
+        // One side made to leave at leaveAt and followed to the end; false
+        // when it did not leave or did not come to the end.
+        struct Way
+        {
+            uint32_t leftAt = 0u;
+            uint64_t leftCycles = 0u;
+            uint64_t cycles = 0u;
+        };
+        auto leaveAndFollow = [&](bool body, Way &way) -> bool
+        {
+            put(frame.before, ctx, memory);
+            putRanges(ranges, machine, frame.before.ram);
+            EeScheduler::DryRun again;
+            again.leaveAt = leaveAt;
+            Host side;
+            side.runtime = runtime;
+            side.ctx = ctx;
+            side.dry = &again;
+            side.slot = &slot;
+            Machine leaving = machineFor(side);
+            DryUse open(again);
+            const bool left = body ? slot.function.body(rdram, ctx, leaving) && !completed(ctx, returnAddress, stack)
+                                   : !enterGuestWith(leaving, slot.function.address, Machine::kJump, slot.original);
+            if (!left || again.dues == 0u || !runtime->hasFunction(ctx->pc))
+                return false;
+            way.leftAt = ctx->pc;
+            way.leftCycles = again.cycles;
+            again.leaveAt = again.cycles + kDryRunLimit;
+            const uint32_t dues = again.dues;
+            uint32_t entries = 0u;
+            const PS2Runtime::RecompiledFunction rest = runtime->lookupFunction(way.leftAt);
+            if (runtime->eeCheckpointDue(EeScheduler::kGuestDispatchCycles) ||
+                follow(rdram, ctx, runtime, rest, returnAddress, stack, &again, entries, false) == Outcome::Left ||
+                again.dues != dues)
+                return false;
+            way.cycles = again.cycles;
+            return true;
+        };
+        Way bodyWay, originalWay;
+        if (leaveAndFollow(true, bodyWay))
+        {
+            keep(frame.bodyLeft, ctx, memory);
+            keepRanges(ranges, machine, frame.bodyLeft.ram);
+            report = compare(frame.bodyLeft, frame.original, frame.before, ranges);
+            if (whole)
+                differs("main memory", rdram, frame.spare.data(), PS2_RAM_SIZE, report);
+            if (whole)
+                std::memcpy(rdram, frame.all.data(), PS2_RAM_SIZE);
+            if (leaveAndFollow(false, originalWay))
             {
                 ++slot.leaveTests;
-                keep(bodyLeft, ctx, memory);
-                keepRanges(ranges, second, bodyLeft.ram);
-                report = compare(bodyLeft, original, before, ranges);
-                if (again.cycles + restCycles != originalCycles)
+                if (bodyWay.leftAt != originalWay.leftAt || bodyWay.leftCycles != originalWay.leftCycles ||
+                    bodyWay.cycles != originalWay.cycles)
                 {
-                    std::snprintf(line, sizeof(line), "\n[native]     cycles: body %u and the rest %u, original %u", again.cycles,
-                                  restCycles, originalCycles);
+                    std::snprintf(line, sizeof(line),
+                                  "\n[native]     left at pc %08x after %llu cycles, at the end after %llu; the original: at pc %08x after %llu, at the end after %llu",
+                                  bodyWay.leftAt, static_cast<unsigned long long>(bodyWay.leftCycles),
+                                  static_cast<unsigned long long>(bodyWay.cycles), originalWay.leftAt,
+                                  static_cast<unsigned long long>(originalWay.leftCycles),
+                                  static_cast<unsigned long long>(originalWay.cycles));
                     report += line;
                 }
                 if (!report.empty())
                 {
-                    std::snprintf(line, sizeof(line), "\n[native]     the body left after %u cycles at pc %08x", again.cycles, leftAt);
+                    std::snprintf(line, sizeof(line), "\n[native]     the body left after %llu cycles at pc %08x",
+                                  static_cast<unsigned long long>(bodyWay.leftCycles), bodyWay.leftAt);
                     report += line;
                     reportMismatch(slot, "after the body left in the middle", report);
                 }
             }
         }
         // Whatever came of it, the game goes on from what the original did.
-        put(original, ctx, memory);
-        putRanges(ranges, machine, original.ram);
+        if (whole)
+            std::memcpy(rdram, frame.spare.data(), PS2_RAM_SIZE);
+        put(frame.original, ctx, memory);
+        putRanges(ranges, machine, frame.original.ram);
+        ps2xSetGuestUnwinding(unwinding);
+    }
+
+    // ---- Stand-ins ---------------------------------------------------------------
+    // <NAME>_IDENTITY=<addr>[,<addr>...]: each of those functions gets a
+    // stand-in for a body (in the place of its body, if it has one), which
+    // runs the generated function itself
+    // by the way a body runs guest code (as Machine::jump() does, with the
+    // original in the place of what the table has). With <NAME>=check every
+    // call is compared over all of main memory: a test of the harness on
+    // functions that call functions, return through the scheduler or leave
+    // in callees, which has to find nothing; with =on, a run that has to be
+    // the run without it. <NAME>_IDENTITY_PLANT=register|memory|cycles|end
+    // has the stand-in then change one thing (v1's lowest bit, a byte under
+    // the stack, one cycle more, how the call ends), which check has to find
+    // in every call. Each comparison copies and compares all of main memory
+    // several times: <NAME>_IDENTITY_EVERY=<n> checks every nth call of a
+    // stand-in (1), on top of _CHECK_EVERY, which the bodies keep.
+    uint32_t g_standInEvery = 1u;
+
+    enum class Plant
+    {
+        None,
+        Register,
+        Memory,
+        Cycles,
+        End
+    };
+    Plant g_plant = Plant::None;
+
+    bool standIn(uint8_t *rdram, R5900Context *ctx, Machine &machine)
+    {
+        (void)rdram;
+        Host &host = *static_cast<Host *>(machine.host);
+        enterGuestWith(machine, host.slot->function.address, Machine::kJump, host.slot->original);
+        switch (g_plant)
+        {
+        case Plant::Register:
+            set64(ctx, 3, get64(ctx, 3) ^ 1u);
+            break;
+        case Plant::Memory:
+            if (uint8_t *byte = machine.at(get32(ctx, 29) - 0x100u, 1u))
+                *byte ^= 1u;
+            break;
+        case Plant::Cycles:
+            machine.checkpoint(1u);
+            break;
+        case Plant::End:
+            machine.detached = !machine.detached;
+            break;
+        case Plant::None:
+            break;
+        }
+        return true;
     }
 
     // ---- A call ----------------------------------------------------------------
     void enter(Slot &slot, uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
     {
-        if (ctx->pc != slot.function.address)
+        if (ctx->pc != slot.function.address || g_dry != nullptr)
         {
+            // Not a call from its start; or one inside a run that is thrown
+            // away afterwards, where the function is what its original does.
             slot.original(rdram, ctx, runtime);
             return;
         }
@@ -921,6 +1324,7 @@ namespace
             Host host;
             host.runtime = runtime;
             host.slot = &slot;
+            host.ctx = ctx;
             Machine machine = machineFor(host);
             const uint32_t returnAddress = get32(ctx, 31);
             const uint64_t start = ticksNow();
@@ -931,17 +1335,27 @@ namespace
             {
                 if (ctx->pc != returnAddress)
                     ++slot.left;
+                else if (machine.detached)
+                {
+                    // Its callers go back to the scheduler, as the original's do.
+                    ps2xSetGuestUnwinding(true);
+                    ++slot.throughScheduler;
+                }
                 return;
             }
             ++slot.declined;
         }
-        else if (slot.bodyOn && g_mode == Mode::Check && slot.calls % g_checkEvery == 0u)
+        else if (slot.bodyOn && g_mode == Mode::Check && slot.calls % g_checkEvery == 0u &&
+                 (!slot.wholeMemory || (slot.calls / g_checkEvery) % g_standInEvery == 0u))
         {
             checkCall(slot, rdram, ctx, runtime);
             return;
         }
         const uint64_t start = ticksNow();
-        slot.original(rdram, ctx, runtime);
+        if (g_mode == Mode::Time)
+            runWhole(slot, rdram, ctx, runtime, get32(ctx, 31), get32(ctx, 29));
+        else
+            slot.original(rdram, ctx, runtime);
         slot.originalTicks += ticksNow() - start;
         ++slot.originalTimed;
     }
@@ -992,6 +1406,8 @@ namespace
             if (slot.declined != 0u || slot.left != 0u)
                 std::fprintf(stderr, " | declined %llu, left at a checkpoint %llu", static_cast<unsigned long long>(slot.declined),
                              static_cast<unsigned long long>(slot.left));
+            if (slot.throughScheduler != 0u)
+                std::fprintf(stderr, " | ended through the scheduler %llu", static_cast<unsigned long long>(slot.throughScheduler));
             if (slot.recordedCalls != 0u)
                 std::fprintf(stderr, " | recorded %llu", static_cast<unsigned long long>(slot.recordedCalls));
             std::fprintf(stderr, "\n");
@@ -1081,10 +1497,34 @@ void ps2x::native::install(PS2Runtime &runtime, const char *environment, const c
     g_recordEveryTicks = ticksOf("_RECORD_EVERY", 20.0);
     g_recordFromTick = ticksOf("_RECORD_FROM", 0.0);
     g_recordBursts = numberOf("_RECORD_BURSTS", 8u);
+    g_standInEvery = std::max(1u, numberOf("_IDENTITY_EVERY", 1u));
+    if (const char *plant = setting("_IDENTITY_PLANT"))
+    {
+        static const struct
+        {
+            const char *name;
+            Plant plant;
+        } plants[] = {{"register", Plant::Register}, {"memory", Plant::Memory}, {"cycles", Plant::Cycles}, {"end", Plant::End}};
+        for (const auto &item : plants)
+            if (std::strcmp(plant, item.name) == 0)
+                g_plant = item.plant;
+    }
 
     const std::vector<uint32_t> skipped = addressesOf("_SKIP");
     std::vector<Function> functions = registered();
-    // Functions to record that have no body yet.
+    // Stand-ins, and functions to record that have no body yet.
+    for (const uint32_t address : addressesOf("_IDENTITY"))
+    {
+        // In the place of the function's body, if it has one.
+        functions.erase(std::remove_if(functions.begin(), functions.end(),
+                                       [address](const Function &function) { return function.address == address; }),
+                        functions.end());
+        Function function;
+        function.address = address;
+        function.name = "(stand-in)";
+        function.body = &standIn;
+        functions.push_back(function);
+    }
     for (const uint32_t address : addressesOf("_RECORD_ADDR"))
     {
         const bool known = std::any_of(functions.begin(), functions.end(),
@@ -1130,6 +1570,7 @@ void ps2x::native::install(PS2Runtime &runtime, const char *environment, const c
         slot.bodyOn = function.body != nullptr && (g_mode == Mode::On || g_mode == Mode::Check) &&
                       std::find(skipped.begin(), skipped.end(), function.address) == skipped.end();
         slot.recorded = !g_recordFolder.empty();
+        slot.wholeMemory = function.body == &standIn;
         ++g_slotCount;
     }
 
