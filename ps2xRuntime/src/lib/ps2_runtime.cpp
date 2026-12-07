@@ -2831,6 +2831,41 @@ uint32_t PS2Runtime::allocateGuestBlockLocked(uint32_t size, uint32_t alignment)
         return alignedAddr;
     }
 
+    // PS2X_HEAP_TRACE=1: a request the heap cannot meet says so, with how
+    // much of the heap is free and in how many pieces, the first 64 times and
+    // every 1000th after. Without it a caller that cannot have its memory
+    // (the runtime's own MPEG blocks among them) fails silently.
+    static const bool trace = []
+    {
+        const char *value = std::getenv("PS2X_HEAP_TRACE");
+        return value != nullptr && value[0] != '\0' && value[0] != '0';
+    }();
+    static uint64_t failures = 0;
+    if (trace && (++failures <= 64u || failures % 1000u == 0u))
+    {
+        uint64_t freeTotal = 0, usedTotal = 0;
+        uint32_t largestFree = 0, freePieces = 0, usedPieces = 0;
+        for (const GuestHeapBlock &block : m_guestHeapBlocks)
+        {
+            if (block.free)
+            {
+                freeTotal += block.size;
+                largestFree = std::max(largestFree, block.size);
+                ++freePieces;
+            }
+            else
+            {
+                usedTotal += block.size;
+                ++usedPieces;
+            }
+        }
+        std::fprintf(stderr,
+                     "[heap] no 0x%x bytes (alignment 0x%x): heap 0x%x-0x%x, used 0x%llx in %u blocks, free 0x%llx "
+                     "in %u pieces, the largest 0x%x\n",
+                     size, normalizedAlignment, m_guestHeapBase, m_guestHeapLimit,
+                     static_cast<unsigned long long>(usedTotal), usedPieces, static_cast<unsigned long long>(freeTotal),
+                     freePieces, largestFree);
+    }
     return 0u;
 }
 
