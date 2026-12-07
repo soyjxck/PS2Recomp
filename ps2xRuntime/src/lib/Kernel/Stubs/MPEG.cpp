@@ -16,6 +16,12 @@ extern "C"
 }
 #endif
 
+#include <atomic>
+#include <cstdio>
+#include <cstdlib>
+#include <map>
+#include <unordered_map>
+#include <mutex>
 #include <deque>
 #include <optional>
 #include <memory>
@@ -26,6 +32,131 @@ namespace ps2_stubs
 {
     namespace
     {
+        // PS2X_MPEG_TRACE=1: what the movie library does with each call to
+        // sceMpegDemuxPssRing (bytes taken, held back, pictures and pieces of
+        // sound waiting) and why a piece of sound is not handed to the game,
+        // the first 400 times each and every 100th after. For a game whose
+        // movies stop: the trace says which side waits.
+        bool mpegTraceOn()
+        {
+            static const bool on = []
+            {
+                const char *value = std::getenv("PS2X_MPEG_TRACE");
+                return value != nullptr && value[0] != '\0' && value[0] != '0';
+            }();
+            return on;
+        }
+
+        bool mpegTraceDue(std::atomic<uint64_t> &count)
+        {
+            const uint64_t n = ++count;
+            return n <= 400u || n % 100u == 0u;
+        }
+
+        // What the movie library hands the game's callbacks (an event's data,
+        // a piece of sound) and the 0x600 bytes sceMpegCreate keeps for each
+        // movie come from memory of the runtime's own, reserved once at the
+        // top of RAM beside the callback stacks. On the console libmpeg takes
+        // nothing from the game's heap, and a game that allocates nearly all
+        // of it (Ys V: 15 MB in a few blocks, 5 KB left) has nothing to spare:
+        // its second movie got no sound, the 4 KB block for it no longer
+        // fitting. A request the arena cannot meet still goes to the heap.
+        constexpr uint32_t kMpegArenaSize = 0x20000u;
+        constexpr uint32_t kMpegArenaGrain = 64u;
+
+        struct MpegArena
+        {
+            std::mutex mutex;
+            uint32_t base = 0u;
+            bool reserved = false;
+            std::map<uint32_t, uint32_t> used; // address -> size
+            std::unordered_map<uint32_t, uint32_t> createBlocks; // mpeg -> its 0x600 bytes
+        };
+
+        MpegArena &mpegArena()
+        {
+            static MpegArena arena;
+            return arena;
+        }
+
+        uint32_t mpegAlloc(PS2Runtime *runtime, uint32_t size)
+        {
+            if (!runtime || size == 0u)
+                return 0u;
+            MpegArena &arena = mpegArena();
+            {
+                std::lock_guard<std::mutex> lock(arena.mutex);
+                if (!arena.reserved)
+                {
+                    arena.reserved = true;
+                    const uint32_t top = runtime->reserveAsyncCallbackStack(kMpegArenaSize, kMpegArenaGrain);
+                    if (top != 0u)
+                        arena.base = top + 0x10u - kMpegArenaSize;
+                }
+                const uint32_t need = (size + kMpegArenaGrain - 1u) & ~(kMpegArenaGrain - 1u);
+                if (arena.base != 0u && need <= kMpegArenaSize)
+                {
+                    uint32_t at = arena.base;
+                    for (const auto &[address, length] : arena.used)
+                    {
+                        if (address - at >= need)
+                            break;
+                        at = address + length;
+                    }
+                    if (at + need <= arena.base + kMpegArenaSize)
+                    {
+                        arena.used.emplace(at, need);
+                        return at;
+                    }
+                }
+            }
+            return runtime->guestMalloc(size, 16u);
+        }
+
+        void mpegFree(PS2Runtime *runtime, uint32_t address)
+        {
+            if (!runtime || address == 0u)
+                return;
+            MpegArena &arena = mpegArena();
+            {
+                std::lock_guard<std::mutex> lock(arena.mutex);
+                const auto found = arena.used.find(address);
+                if (found != arena.used.end())
+                {
+                    arena.used.erase(found);
+                    return;
+                }
+            }
+            runtime->guestFree(address);
+        }
+
+        // sceMpegCreate's 0x600 bytes, kept for the mpeg and given to it again
+        // when it is created again (the library frees nothing on Delete).
+        uint32_t mpegCreateBlock(PS2Runtime *runtime, uint32_t mpegAddr)
+        {
+            {
+                MpegArena &arena = mpegArena();
+                std::lock_guard<std::mutex> lock(arena.mutex);
+                const auto found = arena.createBlocks.find(mpegAddr);
+                if (found != arena.createBlocks.end())
+                    return found->second;
+            }
+            const uint32_t block = mpegAlloc(runtime, 0x600u);
+            if (block != 0u)
+            {
+                MpegArena &arena = mpegArena();
+                std::lock_guard<std::mutex> lock(arena.mutex);
+                arena.createBlocks[mpegAddr] = block;
+            }
+            return block;
+        }
+
+        void mpegTraceOffer(const char *why, uint32_t mpegAddr)
+        {
+            static std::atomic<uint64_t> count{0};
+            if (mpegTraceOn() && mpegTraceDue(count))
+                std::fprintf(stderr, "[MPEG:trace] offerAudio mpeg=0x%x: %s\n", mpegAddr, why);
+        }
         struct MpegDecodedFrame
         {
             int width = 0;
@@ -1654,14 +1785,14 @@ namespace ps2_stubs
                 return false;
             }
 
-            const uint32_t cbDataAddr = runtime->guestMalloc(kMpegCallbackDataSize, 16u);
+            const uint32_t cbDataAddr = mpegAlloc(runtime, kMpegCallbackDataSize);
             if (cbDataAddr == 0u)
             {
                 return false;
             }
             if (!writeMpegCallbackData(rdram, cbDataAddr, event))
             {
-                runtime->guestFree(cbDataAddr);
+                mpegFree(runtime, cbDataAddr);
                 return false;
             }
 
@@ -1679,7 +1810,7 @@ namespace ps2_stubs
             invocation.context = callbackCtx;
             invocation.onComplete = [runtime, cbDataAddr](const R5900Context &, R5900Context &)
             {
-                runtime->guestFree(cbDataAddr);
+                mpegFree(runtime, cbDataAddr);
             };
             return true;
         }
@@ -1712,12 +1843,17 @@ namespace ps2_stubs
                 const auto found = g_mpeg_stub_state.playbackByMpeg.find(mpegAddr);
                 if (found == g_mpeg_stub_state.playbackByMpeg.end())
                 {
+                    mpegTraceOffer("no playback for this mpeg", mpegAddr);
                     return;
                 }
                 MpegPlaybackState &playback = found->second;
                 if (playback.audioOffer != 0u || playback.audioPackets.empty() ||
                     playback.audioRefusedTick == runtime->memory().gs().vsyncTick.load(std::memory_order_acquire))
                 {
+                    mpegTraceOffer(playback.audioOffer != 0u      ? "an offer is out"
+                                   : playback.audioPackets.empty() ? "no sound kept"
+                                                                   : "refused this vertical blank",
+                                   mpegAddr);
                     return;
                 }
                 const MpegAudioPacket &first = playback.audioPackets.front();
@@ -1725,6 +1861,7 @@ namespace ps2_stubs
                     audioCallback(mpegAddr, audioStreamType(first.bytes.data(), first.bytes.size()));
                 if (!registered || !runtime->hasFunction(registered->func))
                 {
+                    mpegTraceOffer("no callback for the sound's type: sound dropped", mpegAddr);
                     playback.audioPackets.clear();
                     playback.audioPacketBytes = 0u;
                     return;
@@ -1741,14 +1878,17 @@ namespace ps2_stubs
             }
 
             // The callback's data, then the packet.
-            const uint32_t block = runtime->guestMalloc(kMpegCallbackDataSize + event.len, 16u);
+            const uint32_t block = mpegAlloc(runtime, kMpegCallbackDataSize + event.len);
             uint8_t *packetAt = block != 0u ? getMemPtr(rdram, block + kMpegCallbackDataSize) : nullptr;
             event.dataAddr = block + kMpegCallbackDataSize;
             if (!packetAt || !writeMpegCallbackData(rdram, block, event))
             {
+                mpegTraceOffer(block == 0u ? "no memory for the block the sound is handed over in"
+                                           : "the block the sound is handed over in is not in memory",
+                               mpegAddr);
                 if (block != 0u)
                 {
-                    runtime->guestFree(block);
+                    mpegFree(runtime, block);
                 }
                 std::lock_guard<std::mutex> lock(g_mpeg_stub_mutex);
                 const auto found = g_mpeg_stub_state.playbackByMpeg.find(mpegAddr);
@@ -1774,7 +1914,7 @@ namespace ps2_stubs
             {
                 R5900Context answer = finished;
                 const bool taken = getRegU32(&answer, 2) != 0u;
-                runtime->guestFree(block);
+                mpegFree(runtime, block);
                 bool more = false;
                 {
                     std::lock_guard<std::mutex> lock(g_mpeg_stub_mutex);
@@ -1885,7 +2025,7 @@ namespace ps2_stubs
                                                const MpegRegisteredCallback &callback)
         {
             // sceMpegCbData: the type of the event comes first.
-            const uint32_t cbDataAddr = runtime->guestMalloc(kMpegCallbackDataSize, 16u);
+            const uint32_t cbDataAddr = mpegAlloc(runtime, kMpegCallbackDataSize);
             if (uint8_t *data = cbDataAddr != 0u ? getMemPtr(rdram, cbDataAddr) : nullptr)
             {
                 std::memset(data, 0, kMpegCallbackDataSize);
@@ -1907,7 +2047,7 @@ namespace ps2_stubs
             {
                 if (cbDataAddr != 0u)
                 {
-                    runtime->guestFree(cbDataAddr);
+                    mpegFree(runtime, cbDataAddr);
                 }
                 sceMpegGetPicture(rdram, &parent, runtime);
             };
@@ -2289,7 +2429,7 @@ namespace ps2_stubs
         mpegGuestWrite32(rdram, puVar4 + 0x8, a1_init);
         mpegGuestWrite32(rdram, puVar4 + 0xC, a1_init);
 
-        const uint32_t allocResult = runtime ? runtime->guestMalloc(0x600, 8u) : (uVar3 + 0x200u);
+        const uint32_t allocResult = runtime ? mpegCreateBlock(runtime, param_1) : (uVar3 + 0x200u);
         mpegGuestWrite32(rdram, uVar3 + 0x44, allocResult);
 
         // param_1[0..2] = 0; param_1[4..0xe] = 0xffffffff/0 as per decompilation
@@ -2483,6 +2623,29 @@ namespace ps2_stubs
             traceIdx = g_mpeg_stub_state.demuxRingTraceCount++;
         }
 
+        if (mpegTraceOn())
+        {
+            static std::atomic<uint64_t> count{0};
+            if (mpegTraceDue(count))
+            {
+                size_t soundKept = 0u;
+                bool ended = false;
+                {
+                    std::lock_guard<std::mutex> lock(g_mpeg_stub_mutex);
+                    const auto found = g_mpeg_stub_state.playbackByMpeg.find(mpegAddr);
+                    if (found != g_mpeg_stub_state.playbackByMpeg.end())
+                    {
+                        soundKept = found->second.audioPackets.size();
+                        ended = found->second.streamEnded;
+                    }
+                }
+                std::fprintf(stderr,
+                             "[MPEG:trace] DemuxPssRing mpeg=0x%x data=0x%x avail=%u ring=0x%x+0x%x took=%zu "
+                             "held=%d pictures=%zu sound=%zu ended=%d events=%zu\n",
+                             mpegAddr, dataAddr, availableBytes, ringBaseAddr, ringSize, consumed,
+                             backpressured ? 1 : 0, decodedCount, soundKept, ended ? 1 : 0, callbackEvents.size());
+            }
+        }
         if (backpressured)
         {
             if (traceIdx < 32u)
