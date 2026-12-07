@@ -56,13 +56,17 @@ add_library(ps2_test_lib STATIC
     ${CMAKE_SOURCE_DIR}/ps2xLauncher/src/install/install.cpp
     ${CMAKE_SOURCE_DIR}/ps2xLauncher/src/install/iso.cpp
     ${CMAKE_SOURCE_DIR}/ps2xLauncher/src/install/sha1.cpp
+    ${CMAKE_SOURCE_DIR}/ps2xLauncher/src/install/variant.cpp
+    ${CMAKE_SOURCE_DIR}/ps2xLauncher/src/install/vcdiff.cpp
 )
 if(MSVC)
-    # getenv as the launcher's own target has it for these three.
+    # getenv as the launcher's own target has it for these.
     set_source_files_properties(
         ${CMAKE_SOURCE_DIR}/ps2xLauncher/src/install/install.cpp
         ${CMAKE_SOURCE_DIR}/ps2xLauncher/src/install/iso.cpp
         ${CMAKE_SOURCE_DIR}/ps2xLauncher/src/install/sha1.cpp
+        ${CMAKE_SOURCE_DIR}/ps2xLauncher/src/install/variant.cpp
+        ${CMAKE_SOURCE_DIR}/ps2xLauncher/src/install/vcdiff.cpp
         PROPERTIES COMPILE_DEFINITIONS _CRT_SECURE_NO_WARNINGS)
 endif()
 

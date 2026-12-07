@@ -5,7 +5,7 @@
 #include "game.h"
 #include "runtime/ps2_lang.h"
 
-#include "xz.h" // XZ Embedded (ps2xRuntime/third_party/xz-embedded), compiled into the runtime
+#include "../../../ps2xRuntime/third_party/xz-embedded/xz.h" // XZ Embedded, compiled into the runtime; by its path (CMakeLists.txt says why)
 
 #include <algorithm>
 #include <array>

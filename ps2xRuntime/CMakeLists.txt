@@ -495,8 +495,9 @@ set_source_files_properties(src/lib/ps2_achievements_rcheevos.c PROPERTIES
 # sections with LZMA): XZ Embedded, kept in third_party/xz-embedded (0BSD; its
 # COPYING is there and goes into a game's package), compiled as the one source
 # ps2_xz_embedded.c, which takes its files in by their place in the tree. Its
-# files are side by side and find each other; the launcher's decoder names
-# that folder for xz.h (its CMakeLists.txt).
+# files are side by side and find each other; the launcher's decoder takes its
+# xz.h in by its path, as no include directory may name that folder (its
+# VERSION file would stand for <version> where case is ignored).
 
 # Another launcher's achievements, RecompLauncher's Recomp Achievements: with
 # the folder of that library here (the one that holds its sdk folder), an

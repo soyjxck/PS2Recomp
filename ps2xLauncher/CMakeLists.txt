@@ -34,10 +34,10 @@ target_include_directories(ps2_launcher PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(ps2_launcher PUBLIC ps2_runtime)
 # The decoder of patches reads xdelta3's compressed sections with XZ Embedded,
-# which the runtime compiles (its third_party/xz-embedded): its xz.h, for that
-# one source.
-set_source_files_properties(src/install/vcdiff.cpp PROPERTIES
-    INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/../ps2xRuntime/third_party/xz-embedded")
+# which the runtime compiles (its third_party/xz-embedded). vcdiff.cpp takes its
+# xz.h in by its place in the tree, with no include directory: that folder has a
+# file named VERSION, which a file system that ignores case (macOS's) gives the
+# standard library's own #include <version>.
 # A frame of a movie for the picture behind the windows (src/art), with the
 # runtime's movie decoder where the build has it.
 target_compile_definitions(ps2_launcher PRIVATE PS2X_HAS_FFMPEG=$<BOOL:${PS2X_ENABLE_FFMPEG}>)
