@@ -819,7 +819,21 @@ namespace ps2x::iop::detail
             module.resident = startResult == 0u || startResult == 2u;
             result.moduleId = module.id;
             result.startResult = static_cast<int32_t>(startResult);
+            const bool resident = module.resident;
             modules[module.id] = std::move(module);
+
+            // A module's start may start threads of its own: a server's, a
+            // driver's. On the console the loader's request ends before the
+            // next one comes, and those threads run up to their first wait in
+            // between, so the next module finds what they set up. Run here,
+            // they did not until the game's first call to one of them, and
+            // what a later module had added in the meantime could be undone:
+            // SDRDRV's server clears the table of commands that other modules
+            // add to it (export 5) when it first runs, which took away
+            // SKSOUND's, and Ys V's sound commands went nowhere.
+            constexpr uint64_t kModuleStartSettleCycles = 200'000u; // as for a bind, about 5 ms of IOP time
+            if (resident)
+                runUntilIdle(kModuleStartSettleCycles);
 
             std::ostringstream out;
             out << "[IOP] loaded IRX id=" << result.moduleId

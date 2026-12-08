@@ -1170,6 +1170,11 @@ int main()
     const ModuleLoadResult vblankModule = iop.loadModuleBuffer(0x100u);
     if (!expect(vblankModule.handled && vblankModule.startResult == 0,
                 "Synthetic VBlank scheduling IRX did not start")) return 1;
+    uint32_t startedMarker = 0u;
+    if (!expect(iop.readMemory(0x00010400u, &startedMarker, sizeof(startedMarker)),
+                "Could not read the IOP scheduling marker after the load")) return 1;
+    if (!expect(startedMarker == 1u,
+                "The threads a module's start started had not run when the load returned")) return 1;
     iop.runEeCycles(8u * 4096u);
     iop.onSifTransfer({
         SifTransferKind::GetOtherData,
