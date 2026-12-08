@@ -427,6 +427,8 @@ namespace ps2x::iop::detail
                 cpu.stopped = true;
                 return false;
             }
+            if (pcTrace.left != 0u) [[unlikely]]
+                tracePc(cpu);
             if (checkInterrupt(cpu))
                 return true;
 
@@ -447,6 +449,48 @@ namespace ps2x::iop::detail
             ++totalInstructions;
             ++totalCycles;
             return running;
+        }
+
+        // PS2X_IOP_PC_TRACE=<start>-<end>[,<count>]: every instruction the
+        // IOP executes from start up to end (addresses as a module is loaded,
+        // hexadecimal), the first <count> (10000 unless given), with its
+        // arguments' registers, the stack and the return address: for
+        // following a module's own code where it calls nothing that
+        // PS2X_IOP_TRACE would show.
+        struct PcTrace
+        {
+            uint32_t start = 0u, end = 0u;
+            uint64_t left = 0u;
+        };
+
+        static PcTrace pcTraceFromEnvironment()
+        {
+            PcTrace trace;
+            const char *value = std::getenv("PS2X_IOP_PC_TRACE");
+            if (value == nullptr || *value == '\0')
+                return trace;
+            char *next = nullptr;
+            trace.start = static_cast<uint32_t>(std::strtoul(value, &next, 16));
+            if (next == nullptr || *next != '-')
+                return trace;
+            trace.end = static_cast<uint32_t>(std::strtoul(next + 1, &next, 16));
+            trace.left = 10000u;
+            if (next != nullptr && *next == ',')
+                trace.left = std::strtoull(next + 1, nullptr, 10);
+            return trace;
+        }
+
+        void tracePc(const CpuState &cpu)
+        {
+            const uint32_t pc = physicalAddress(cpu.pc);
+            if (pc < pcTrace.start || pc >= pcTrace.end)
+                return;
+            --pcTrace.left;
+            std::ostringstream out;
+            out << std::hex << "[IOP pc] 0x" << pc << " a0=0x" << cpu.gpr[4] << " a1=0x" << cpu.gpr[5] << " a2=0x"
+                << cpu.gpr[6] << " a3=0x" << cpu.gpr[7] << " v0=0x" << cpu.gpr[2] << " sp=0x" << cpu.gpr[29]
+                << " ra=0x" << cpu.gpr[31] << " depth=" << std::dec << callDepth;
+            log(LogLevel::Info, out.str());
         }
 
         uint32_t runCpu(CpuState &cpu, uint32_t instructionBudget)
@@ -859,6 +903,7 @@ namespace ps2x::iop::detail
         bool servicingDmaInterrupts = false;
         bool servicingGuestCallbacks = false;
         uint32_t callDepth = 0u;
+        PcTrace pcTrace = pcTraceFromEnvironment();
         uint32_t importTraceBudget = [] {
             const char *trace = std::getenv("PS2X_IOP_TRACE");
             return trace ? static_cast<uint32_t>(std::strtoul(trace, nullptr, 0)) : 0u;
