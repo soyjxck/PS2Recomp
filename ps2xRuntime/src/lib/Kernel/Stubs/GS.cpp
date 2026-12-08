@@ -10,6 +10,37 @@ namespace ps2_stubs
 {
     namespace
     {
+        // The DISPLAY register libgraph's sceGsSetDefDispEnv computes for a
+        // w x h buffer moved by (dx, dy), in the mode sceGsResetGraph set,
+        // as the library linked into Ys V (SLPM-66360) does it; its
+        // sceGsSetDefDBuff calls it for both of its environments. The width
+        // is magnified to the 2560 clocks of a line. In interlaced FRAME
+        // mode (SMODE2.FFMD: a buffer of one field's lines, read whole every
+        // field) the display is twice the buffer's height, the buffer
+        // filling the screen; a display of the buffer's height showed only
+        // its upper half.
+        uint64_t libgraphDefaultDisplay(uint32_t w, uint32_t h, int32_t dx, int32_t dy)
+        {
+            if (w == 0u)
+                w = 640u;
+            if (h == 0u)
+                h = 448u;
+            const bool interlaced = g_gparam.interlace == 1u;
+            const bool frameMode = interlaced && g_gparam.ffmode != 0u;
+            if (g_gparam.omode == 0x50u) // SCE_GS_DTV480P
+            {
+                const int32_t x = ((720 - static_cast<int32_t>(w)) / 2) * 2 + dx * 2 + 0xE8;
+                return makeDisplay(static_cast<uint32_t>(x), static_cast<uint32_t>(dy + 0x23), 1u, 0u, w * 2u - 1u,
+                                   h - 1u);
+            }
+            const bool pal = g_gparam.omode == 3u; // SCE_GS_PAL; NTSC otherwise
+            const uint32_t magh = (w + 0x9FFu) / w;
+            const int32_t x = (pal ? 0x290 : 0x27C) + dx * static_cast<int32_t>(magh);
+            const int32_t y = (pal ? (interlaced ? 0x48 : 0x24) : (interlaced ? 0x32 : 0x19)) + dy;
+            return makeDisplay(static_cast<uint32_t>(x), static_cast<uint32_t>(y), magh - 1u, 0u, magh * w - 1u,
+                               frameMode ? h * 2u - 1u : h - 1u);
+        }
+
         uint64_t makeClearPrim(bool useContext2)
         {
             return static_cast<uint64_t>(GS_PRIM_SPRITE) |
@@ -884,7 +915,7 @@ namespace ps2_stubs
         const uint64_t smode2 =
             (static_cast<uint64_t>(g_gparam.interlace & 0x1u) << 0) |
             (static_cast<uint64_t>(g_gparam.ffmode & 0x1u) << 1);
-        const uint64_t display = makeDisplay(636u, 32u, 0u, 0u, w - 1u, h - 1u);
+        const uint64_t display = libgraphDefaultDisplay(w, h, 0, 0);
 
         const int32_t drawWidth = static_cast<int32_t>(w);
         const int32_t drawHeight = static_cast<int32_t>(h);
@@ -956,7 +987,7 @@ namespace ps2_stubs
             (static_cast<uint64_t>(g_gparam.interlace & 0x1u) << 0) |
             (static_cast<uint64_t>(g_gparam.ffmode & 0x1u) << 1);
         const uint64_t dispfb = makeDispFb(0u, fbw, psm, 0u, 0u);
-        const uint64_t display = makeDisplay(636u, 32u, 0u, 0u, w - 1u, h - 1u);
+        const uint64_t display = libgraphDefaultDisplay(w, h, 0, 0);
 
         const int32_t drawWidth = static_cast<int32_t>(w);
         const int32_t drawHeight = static_cast<int32_t>(h);
@@ -1006,14 +1037,9 @@ namespace ps2_stubs
 
         uint32_t fbw = (w + 63) / 64;
         uint64_t dispfb = makeDispFb(0, fbw, psm, 0, 0);
-        // Like libgraph: scale to the 2560-clock NTSC line (MAGH), and offset
-        // from the standard NTSC origin (DX 652, DY 50 for interlaced output).
-        const uint32_t magh = std::clamp<uint32_t>(2560u / w, 1u, 16u) - 1u;
         const int32_t sdx = static_cast<int16_t>(dx & 0xFFFFu);
         const int32_t sdy = static_cast<int16_t>(dy & 0xFFFFu);
-        const uint32_t displayX = static_cast<uint32_t>(652 + sdx * static_cast<int32_t>(magh + 1u));
-        const uint32_t displayY = static_cast<uint32_t>(50 + sdy);
-        uint64_t display = makeDisplay(displayX, displayY, magh, 0, w * (magh + 1u) - 1u, h - 1);
+        const uint64_t display = libgraphDefaultDisplay(w, h, sdx, sdy);
 
         // PMODE: read circuit 2 on, CRTMD=1, alpha from ALP, output alpha from
         // circuit 1 (SCE_GS_SET_PMODE(0, 1, 1, 1, 0, 0)). SMODE2 keeps the

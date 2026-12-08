@@ -542,7 +542,7 @@ void register_ps2_gs_tests()
             setRegU32(ctx, 4, kEnvAddr);
             setRegU32(ctx, 5, 0u);
             setRegU32(ctx, 6, 640u);
-            setRegU32(ctx, 7, 448u);
+            setRegU32(ctx, 7, 224u);
             std::memset(rdram.data() + kEnvAddr, 0xCD, kDBuffSize);
             ps2_stubs::sceGsSetDefDBuffDc(rdram.data(), &ctx, &runtime);
 
@@ -560,12 +560,14 @@ void register_ps2_gs_tests()
             std::memcpy(&xyoffset10Addr, rdram.data() + kEnvAddr + kXYOffset1AddrOffset, sizeof(xyoffset10Addr));
 
             t.Equals((dispfb0 >> 9) & 0x3Fu, 10ull, "dbuff display env should seed FBW from width");
-            t.Equals((display0 >> 32) & 0x0FFFull, 639ull, "dbuff display env should seed DW from width");
-            t.Equals((display0 >> 44) & 0x07FFull, 447ull, "dbuff display env should seed DH from height");
+            t.Equals((display0 >> 23) & 0x0Full, 3ull, "dbuff display env should magnify 640 to the 2560-clock line");
+            t.Equals((display0 >> 32) & 0x0FFFull, 2559ull, "dbuff display env should seed DW from width");
+            t.Equals((display0 >> 44) & 0x07FFull, 447ull,
+                     "dbuff display env in interlaced FRAME mode should be twice the buffer's height");
             t.Equals((frame10 >> 16) & 0x3Full, 10ull, "dbuff draw env should seed FRAME FBW from width");
             t.Equals(frame10Addr, 0x4Cull, "dbuff draw env should seed FRAME_1 register id");
             t.Equals(xyoffset10 & 0xFFFFull, 0x6C00ull, "dbuff draw env should seed OFX in 12.4 fixed point");
-            t.Equals((xyoffset10 >> 32) & 0xFFFFull, 0x7200ull, "dbuff draw env should seed OFY in 12.4 fixed point");
+            t.Equals((xyoffset10 >> 32) & 0xFFFFull, 0x7900ull, "dbuff draw env should seed OFY in 12.4 fixed point");
             t.Equals(xyoffset10Addr, 0x18ull, "dbuff draw env should seed XYOFFSET_1 register id");
 
             dispfb0 = (dispfb0 & ~0x1FFull) | 150ull;
@@ -582,7 +584,7 @@ void register_ps2_gs_tests()
 
             t.Equals(runtime.memory().gs().dispfb1 & 0x1FFull, 151ull,
                      "sceGsSwapDBuffDc should program GS to the selected display page");
-            t.Equals((runtime.memory().gs().display1 >> 32) & 0x0FFFull, 639ull,
+            t.Equals((runtime.memory().gs().display1 >> 32) & 0x0FFFull, 2559ull,
                      "sceGsSwapDBuffDc should preserve the display width from the seeded env");
         });
 
@@ -5170,6 +5172,63 @@ void register_ps2_gs_tests()
             // TRXDIR: host-to-local transfer, dir=0.
             t.Equals(reg4Payload, static_cast<uint64_t>(0x0ULL),
                       "TRXDIR payload must encode dir=0 (host-to-local)");
+        });
+
+        tc.Run("sceGsSetDefDispEnv sets the display libgraph sets, in FRAME and FIELD mode", [](TestCase &t)
+        {
+            PS2Runtime runtime;
+            t.IsTrue(runtime.memory().initialize(), "runtime memory initialize should succeed");
+            std::vector<uint8_t> rdram(PS2_RAM_SIZE, 0u);
+            constexpr uint32_t kEnvAddr = 0x4000u;
+            constexpr uint32_t kDisplayOffset = 24u;
+
+            auto resetGraph = [&](uint32_t ffmode)
+            {
+                R5900Context ctx{};
+                setRegU32(ctx, 4, 0u);
+                setRegU32(ctx, 5, 1u); // SCE_GS_INTERLACE
+                setRegU32(ctx, 6, 2u); // SCE_GS_NTSC
+                setRegU32(ctx, 7, ffmode);
+                ps2_stubs::sceGsResetGraph(rdram.data(), &ctx, &runtime);
+            };
+            auto defDispEnv = [&](uint32_t w, uint32_t h, uint32_t dx, uint32_t dy)
+            {
+                R5900Context ctx{};
+                setRegU32(ctx, 4, kEnvAddr);
+                setRegU32(ctx, 5, 0u);
+                setRegU32(ctx, 6, w);
+                setRegU32(ctx, 7, h);
+                setRegU32(ctx, 8, dx);
+                setRegU32(ctx, 9, dy);
+                ps2_stubs::sceGsSetDefDispEnv(rdram.data(), &ctx, &runtime);
+                uint64_t display = 0u;
+                std::memcpy(&display, rdram.data() + kEnvAddr + kDisplayOffset, sizeof(display));
+                return display;
+            };
+
+            // SCE_GS_FRAME: a buffer of one field's 224 lines, read whole
+            // every field, fills a display of 448.
+            resetGraph(1u);
+            uint64_t display = defDispEnv(640u, 224u, 0u, 0u);
+            t.Equals(display & 0xFFFull, 636ull, "NTSC DX should start at 636");
+            t.Equals((display >> 12) & 0x7FFull, 50ull, "interlaced NTSC DY should start at 50");
+            t.Equals((display >> 23) & 0xFull, 3ull, "640 pixels should be magnified to the 2560-clock line");
+            t.Equals((display >> 32) & 0xFFFull, 2559ull, "DW should cover the magnified width");
+            t.Equals((display >> 44) & 0x7FFull, 447ull, "a FRAME-mode display should be twice the buffer's height");
+
+            display = defDispEnv(512u, 224u, 4u, 0xFFFEu);
+            t.Equals((display >> 23) & 0xFull, 4ull, "512 pixels should be magnified five times");
+            t.Equals((display >> 32) & 0xFFFull, 2559ull, "DW should be the magnified width less one");
+            t.Equals(display & 0xFFFull, 656ull, "DX should move by dx magnified clocks");
+            t.Equals((display >> 12) & 0x7FFull, 48ull, "DY should move by dy lines, dy signed");
+
+            // SCE_GS_FIELD: a buffer of the whole picture, every other line
+            // read each field.
+            resetGraph(0u);
+            display = defDispEnv(640u, 448u, 0u, 0u);
+            t.Equals((display >> 44) & 0x7FFull, 447ull, "a FIELD-mode display should be the buffer's height");
+
+            resetGraph(1u);
         });
 
         tc.Run("sceGsResetGraph frees its temporary GIF packet", [](TestCase &t)
