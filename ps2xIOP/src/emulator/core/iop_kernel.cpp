@@ -416,6 +416,26 @@ namespace ps2x::iop::detail
                 cpu.yielded = true;
                 setV0(0);
             }
+            else if (m_waitOutsideThread && m_waitOutsideThread([this, id]
+                                                                {
+                                                                    const auto found = m_semaphores.find(id);
+                                                                    return found == m_semaphores.end() ||
+                                                                           found->second.current > 0;
+                                                                }))
+            {
+                const auto found = m_semaphores.find(id);
+                if (found == m_semaphores.end())
+                {
+                    setV0(-1); // deleted while it was waited for
+                }
+                else
+                {
+                    --found->second.current;
+                    setV0(0);
+                }
+            }
+            else
+                setV0(-419);
             return true;
         }
         case 11:
@@ -617,6 +637,28 @@ namespace ps2x::iop::detail
                 m_currentThread->waitResultAddress = cpu.gpr[7];
                 setV0(0);
                 cpu.yielded = true;
+            }
+            else if (const int id = event->second.id;
+                     m_waitOutsideThread && m_waitOutsideThread([this, id, bits, mode]
+                                                                {
+                                                                    const auto found = m_eventFlags.find(id);
+                                                                    return found == m_eventFlags.end() ||
+                                                                           eventSatisfied(found->second, bits, mode);
+                                                                }))
+            {
+                const auto found = m_eventFlags.find(id);
+                if (found == m_eventFlags.end())
+                {
+                    setV0(-1); // deleted while it was waited for
+                }
+                else
+                {
+                    if (cpu.gpr[7] != 0u)
+                        m_memory.write32(cpu.gpr[7], found->second.bits);
+                    if ((mode & 0x10u) != 0u)
+                        found->second.bits = 0u;
+                    setV0(0);
+                }
             }
             else
                 setV0(-418);

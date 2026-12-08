@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <map>
 
 namespace ps2x::iop::detail
@@ -66,6 +67,16 @@ namespace ps2x::iop::detail
         void resumeBlocked(int threadId);
         void delayCurrentUntil(uint64_t wakeCycle, IopCpuState &cpu);
 
+        // What WaitSema and WaitEventFlag do where no thread is running: in
+        // a function the IOP was asked to call (a server's, for an RPC of
+        // the EE's; a module's start), which runs to its end and cannot be
+        // put aside. The emulator gives the IOP's time to the rest of it
+        // (interrupts, timers, threads) until `over` says the wait is over
+        // or a limit comes, and says which. Without it such a wait fails at
+        // once, as it did.
+        using WaitOutsideThread = std::function<bool(const std::function<bool()> &over)>;
+        void setWaitOutsideThread(WaitOutsideThread wait) { m_waitOutsideThread = std::move(wait); }
+
         [[nodiscard]] IopThread *beginNextReady(uint64_t currentCycle);
         [[nodiscard]] uint64_t nextWakeCycle(uint64_t fallback) const;
         void endTimeslice(IopThread &thread, uint32_t returnSentinel);
@@ -105,5 +116,6 @@ namespace ps2x::iop::detail
         uint32_t m_nextSemaphoreId = 1;
         uint32_t m_nextEventFlagId = 1;
         IopThread *m_currentThread = nullptr;
+        WaitOutsideThread m_waitOutsideThread;
     };
 }

@@ -112,6 +112,7 @@ namespace ps2x::iop::detail
               imports(memory),
               loadcore(memory, imports)
         {
+            kernel.setWaitOutsideThread([this](const std::function<bool()> &over) { return waitOutsideThread(over); });
             reset();
         }
 
@@ -749,6 +750,68 @@ namespace ps2x::iop::detail
             {
                 // Runtime scheduling must never throw through EeScheduler::accountCycles().
             }
+        }
+
+        // A wait in a function called outside any thread (IopKernel::
+        // setWaitOutsideThread): the IOP goes on around it in its own time,
+        // its interrupts, timers and threads, until the wait is over, for at
+        // most kWaitOutsideThreadCycles. On the console such a function runs
+        // in a thread of its own (a server's) and the EE waits for its
+        // answer meanwhile: SDRDRV's command that moves a piece of a bank of
+        // sounds into the SPU2 waits for the transfer to end
+        // (sceSdVoiceTransStatus), and without the wait the next piece found
+        // the first still going and was refused (Ys V's banks had 64 KB of
+        // each). Its time is the IOP's alone, as a call's is: no samples are
+        // made for it (advanceSpu). A wait in another such call made
+        // meanwhile is not waited for.
+        static constexpr uint64_t kWaitOutsideThreadCycles = 3'686'400u; // 100 ms of IOP time
+        bool waitingOutsideThread = false;
+
+        bool waitOutsideThread(const std::function<bool()> &over)
+        {
+            if (over())
+                return true;
+            if (waitingOutsideThread)
+                return false;
+            waitingOutsideThread = true;
+            const uint64_t limit = totalCycles + kWaitOutsideThreadCycles;
+            bool done = false;
+            try
+            {
+                while (!(done = over()) && totalCycles < limit)
+                {
+                    servicePendingDmaInterrupts();
+                    servicePendingGuestCallbacks();
+                    timrman.serviceDue(totalCycles, *this);
+                    if ((done = over()))
+                        break;
+                    IopThread *next = kernel.beginNextReady(totalCycles);
+                    if (next)
+                    {
+                        const uint64_t before = totalCycles;
+                        runCpu(next->cpu, static_cast<uint32_t>(std::min<uint64_t>(kDefaultSlice, limit - totalCycles)));
+                        kernel.endTimeslice(*next, kThreadReturnSentinel);
+                        if (totalCycles == before)
+                            ++totalCycles;
+                        continue;
+                    }
+                    // Nothing to run: on to whatever comes next.
+                    uint64_t nextWake = kernel.nextWakeCycle(UINT64_MAX);
+                    for (const auto &[irq, completionCycle] : pendingDmaInterrupts)
+                        nextWake = std::min(nextWake, completionCycle);
+                    if (!pendingGuestCallbacks.empty())
+                        nextWake = std::min(nextWake, pendingGuestCallbacks.begin()->first);
+                    nextWake = timrman.nextEventCycle(nextWake);
+                    totalCycles = std::max(totalCycles + 1u, std::min(limit, nextWake));
+                }
+            }
+            catch (...)
+            {
+                waitingOutsideThread = false;
+                throw;
+            }
+            waitingOutsideThread = false;
+            return done;
         }
 
         void runUntilIdle(uint64_t maxCycles) noexcept

@@ -591,6 +591,89 @@ namespace
         std::memcpy(host.guest.data() + address + codeOffset, segment.data(), segment.size());
     }
 
+    // A module whose start creates a semaphore, starts a thread that marks
+    // that it ran and signals the semaphore, and waits for it: the start is
+    // called outside any thread, and the wait has the IOP run the thread.
+    // The start returns 0 (resident) when it saw the mark, 1 otherwise.
+    void writeWaitInStartIrx(TestHost &host, uint32_t address)
+    {
+        constexpr uint32_t codeOffset = 0x100u;
+        constexpr uint32_t loadAddress = 0x00010000u;
+        constexpr uint32_t threadAddress = loadAddress + 0x100u;
+        constexpr uint32_t thbaseTableAddress = loadAddress + 0x180u;
+        constexpr uint32_t createThreadStub = thbaseTableAddress + 20u;
+        constexpr uint32_t startThreadStub = createThreadStub + 8u;
+        constexpr uint32_t thsemapTableAddress = loadAddress + 0x1C0u;
+        constexpr uint32_t createSemaStub = thsemapTableAddress + 20u;
+        constexpr uint32_t signalSemaStub = createSemaStub + 8u;
+        constexpr uint32_t waitSemaStub = signalSemaStub + 8u;
+
+        ElfHeader header{};
+        header.ident[0] = 0x7Fu; header.ident[1] = 'E'; header.ident[2] = 'L'; header.ident[3] = 'F';
+        header.ident[4] = 1u; header.ident[5] = 1u; header.ident[6] = 1u;
+        header.type = 2u; header.machine = 8u; header.version = 1u;
+        header.entry = loadAddress; header.phoff = sizeof(ElfHeader);
+        header.ehsize = sizeof(ElfHeader); header.phentsize = sizeof(ProgramHeader); header.phnum = 1u;
+
+        ProgramHeader program{};
+        program.type = 1u; program.offset = codeOffset; program.vaddr = loadAddress; program.paddr = loadAddress;
+        program.filesz = 0x500u; program.memsz = 0x500u; program.flags = 7u; program.align = 4u;
+
+        const auto jal = [](uint32_t target) { return 0x0C000000u | ((target >> 2u) & 0x03FFFFFFu); };
+        const uint32_t entry[] = {
+            0x27BDFFE0u, 0xAFBF001Cu,                     // addiu sp, -0x20; sw ra, 0x1c(sp)
+            0x3C040001u, 0x34840300u, jal(createSemaStub), 0x00000000u, // CreateSema(0x10300)
+            0x3C080001u, 0x35080400u, 0xAD020000u,        // sw v0, 0x10400 (the semaphore)
+            0x3C040001u, 0x34840320u, jal(createThreadStub), 0x00000000u, // CreateThread(0x10320)
+            0x00402021u, 0x00002821u, jal(startThreadStub), 0x00000000u,  // StartThread(v0, 0)
+            0x3C080001u, 0x35080400u, 0x8D040000u, 0x00000000u, // lw a0, 0x10400
+            jal(waitSemaStub), 0x00000000u,               // WaitSema(a0)
+            0x3C080001u, 0x35080404u, 0x8D020000u, 0x00000000u, // lw v0, 0x10404 (the mark)
+            0x38420001u,                                  // xori v0, v0, 1
+            0x8FBF001Cu, 0x27BD0020u, 0x03E00008u, 0x00000000u,
+        };
+        const uint32_t thread[] = {
+            0x3C080001u, 0x35080404u, 0x24090001u, 0xAD090000u, // sw 1, 0x10404
+            0x3C080001u, 0x35080400u, 0x8D040000u, 0x00000000u, // lw a0, 0x10400
+            jal(signalSemaStub), 0x00000000u,                    // SignalSema(a0)
+            0x03E00008u, 0x00000000u,
+        };
+        const uint32_t thbaseImports[] = {
+            0x41E00000u, 0u, 0x00000101u,
+            0x61626874u, 0x00006573u, // "thbase"
+            0x03E00008u, 0x24000004u, // CreateThread
+            0x03E00008u, 0x24000006u, // StartThread
+            0u, 0u,
+        };
+        const uint32_t thsemapImports[] = {
+            0x41E00000u, 0u, 0x00000101u,
+            0x65736874u, 0x0070616Du, // "thsemap"
+            0x03E00008u, 0x24000004u, // CreateSema
+            0x03E00008u, 0x24000006u, // SignalSema
+            0x03E00008u, 0x24000008u, // WaitSema
+            0u, 0u,
+        };
+        const uint32_t semaDescriptor[] = {0u, 0u, 0u, 1u}; // attr, option, initial 0, maximum 1
+        const uint32_t threadDescriptor[] = {0u, 0u, threadAddress, 0x400u, 20u};
+
+        std::vector<uint8_t> segment(program.filesz, 0u);
+        const auto put = [&](uint32_t offset, const void *data, size_t size)
+        {
+            std::memcpy(segment.data() + offset, data, size);
+        };
+        put(0u, entry, sizeof(entry));
+        put(0x100u, thread, sizeof(thread));
+        put(0x180u, thbaseImports, sizeof(thbaseImports));
+        put(0x1C0u, thsemapImports, sizeof(thsemapImports));
+        put(0x300u, semaDescriptor, sizeof(semaDescriptor));
+        put(0x320u, threadDescriptor, sizeof(threadDescriptor));
+
+        std::memset(host.guest.data() + address, 0, codeOffset + program.filesz);
+        std::memcpy(host.guest.data() + address, &header, sizeof(header));
+        std::memcpy(host.guest.data() + address + sizeof(header), &program, sizeof(program));
+        std::memcpy(host.guest.data() + address + codeOffset, segment.data(), segment.size());
+    }
+
     void writeSifDmaIrx(TestHost &host, uint32_t address)
     {
         constexpr uint32_t codeOffset = 0x100u;
@@ -1164,6 +1247,12 @@ int main()
                 "sceSifDmaStat did not report the synchronous transfer as complete")) return 1;
     if (!expect(sifDmaPayload == 0x53494621u,
                 "IOP sceSifSetDma did not copy the payload into EE memory")) return 1;
+
+    iop.reset();
+    writeWaitInStartIrx(host, 0x100u);
+    const ModuleLoadResult waitInStart = iop.loadModuleBuffer(0x100u);
+    if (!expect(waitInStart.handled && waitInStart.startResult == 0,
+                "A wait in a module's start did not let the thread it waits for run")) return 1;
 
     iop.reset();
     writeVblankSchedulingIrx(host, 0x100u);
