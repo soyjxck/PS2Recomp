@@ -5885,7 +5885,9 @@ void register_ps2_gs_tests()
 
             std::vector<uint8_t> rdram(PS2_RAM_SIZE, 0u);
             constexpr uint32_t kEnvAddr = 0x00100000u;
-            const uint64_t pairs[16] = {
+            // libgraph's argument is the GIF tag; the pairs follow it.
+            const uint64_t pairs[18] = {
+                8ull | (1ull << 15) | (1ull << 60), 0xEull,     // NLOOP 8, EOP, NREG 1, A+D
                 (0x40ull << 0) | (10ull << 16), GS_REG_FRAME_1, // FBP 0x40, FBW 10
                 0x7Full, 0x7Full, 0x7Full, 0x7Full, 0x7Full, 0x7Full, 0x7Full,
                 0x7Full, 0x7Full, 0x7Full, 0x7Full, 0x7Full, 0x7Full, 0x7Full};

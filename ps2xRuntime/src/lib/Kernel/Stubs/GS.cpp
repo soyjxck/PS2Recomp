@@ -784,16 +784,30 @@ namespace ps2_stubs
         setReturnS32(ctx, 0);
     }
 
+    // sceGsPutDrawEnv(sceGifTag *giftag): libgraph sends the tag and the
+    // NLOOP quadwords after it to the GS (a drawing environment's eight
+    // registers, and the clear sceGsSetDefDBuff adds after them): the
+    // argument is the tag, not the first register.
     void sceGsPutDrawEnv(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
     {
-        uint32_t envAddr = getRegU32(ctx, 4);
-        GsRegPairMem pairs[8]{};
-        if (!readGsRegPairs(rdram, envAddr, pairs, 8u))
+        const uint32_t tagAddr = getRegU32(ctx, 4);
+        GsGiftagMem tag{};
+        if (const uint8_t *ptr = getConstMemPtr(rdram, tagAddr))
+            std::memcpy(&tag, ptr, sizeof(tag));
+        else
         {
             setReturnS32(ctx, -1);
             return;
         }
-        applyGsRegPairs(runtime, pairs, 8u);
+        constexpr uint32_t kMostPairs = 16u;
+        const uint32_t count = std::min<uint32_t>(static_cast<uint32_t>(tag.lo & 0x7FFFu), kMostPairs);
+        GsRegPairMem pairs[kMostPairs]{};
+        if (count == 0u || !readGsRegPairs(rdram, tagAddr + 16u, pairs, count))
+        {
+            setReturnS32(ctx, count == 0u ? 0 : -1);
+            return;
+        }
+        applyGsRegPairs(runtime, pairs, count);
         setReturnS32(ctx, 0);
     }
 
