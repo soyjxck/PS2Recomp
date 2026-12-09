@@ -413,9 +413,67 @@ void GS::recordRegisterDebugEventUnlocked(uint8_t regAddr, uint64_t value)
     recordDebugEventUnlocked(entry);
 }
 
+namespace
+{
+    // PS2X_GS_DRAW_LOG=<seconds>[,<seconds>...][:<vertical blanks>] prints
+    // every primitive drawn from each of those emulated times on, for that
+    // many vertical blanks (2 if not given), as "[gsdraw]" lines: its kind,
+    // where it lands (the frame's own pixels, after XYOFFSET), its depth,
+    // texture and tests. Unlike the debug history, a ring polled from
+    // outside, it leaves none out, so a whole frame's draws can be read in
+    // their order.
+    struct DrawLog
+    {
+        std::vector<uint64_t> from;
+        uint64_t blanks = 2;
+        bool set() const { return !from.empty(); }
+        bool logs(uint64_t tick) const
+        {
+            for (const uint64_t start : from)
+            {
+                if (tick >= start && tick < start + blanks)
+                    return true;
+            }
+            return false;
+        }
+    };
+
+    const DrawLog &drawLog()
+    {
+        static const DrawLog log = []
+        {
+            DrawLog parsed;
+            const char *value = std::getenv("PS2X_GS_DRAW_LOG");
+            if (value == nullptr)
+                return parsed;
+            std::string text = value;
+            if (const size_t colon = text.find(':'); colon != std::string::npos)
+            {
+                parsed.blanks = static_cast<uint64_t>(std::max(std::atoi(text.c_str() + colon + 1), 1));
+                text.resize(colon);
+            }
+            for (size_t pos = 0; pos < text.size();)
+            {
+                size_t end = text.find(',', pos);
+                if (end == std::string::npos)
+                    end = text.size();
+                const double seconds = std::atof(text.substr(pos, end - pos).c_str());
+                if (end > pos && seconds >= 0.0)
+                    parsed.from.push_back(static_cast<uint64_t>(seconds * 59.94));
+                pos = end + 1;
+            }
+            return parsed;
+        }();
+        return log;
+    }
+}
+
 void GS::recordDrawDebugEventUnlocked(int vertexCount)
 {
-    if (m_debugHistoryPaused)
+    const DrawLog &log = drawLog();
+    const uint64_t tick = log.set() && m_privRegs ? m_privRegs->vsyncTick.load(std::memory_order_acquire) : 0u;
+    const bool logged = log.set() && log.logs(tick);
+    if (m_debugHistoryPaused && !logged)
     {
         return;
     }
@@ -445,6 +503,34 @@ void GS::recordDrawDebugEventUnlocked(int vertexCount)
         entry.zMax = std::max(entry.zMax, v.z);
         entry.aMin = std::min(entry.aMin, v.a);
         entry.aMax = std::max(entry.aMax, v.a);
+    }
+
+    if (logged)
+    {
+        const GSContext &ctx = m_ctx[m_prim.ctxt ? 1u : 0u];
+        const float ofx = static_cast<float>(ctx.xyoffset.ofx) / 16.0f, ofy = static_cast<float>(ctx.xyoffset.ofy) / 16.0f;
+        std::fprintf(stderr,
+                     "[gsdraw] t=%llu prim=%u ctxt=%u verts=%d x=%.1f..%.1f y=%.1f..%.1f z=%.0f..%.0f a=%u..%u"
+                     " | fbp=0x%x fbw=%u fpsm=0x%x fbmsk=0x%x zbp=0x%x zmsk=%u test=0x%llx alpha=0x%llx abe=%u fge=%u"
+                     " | tme=%u tbp=0x%x tbw=%u psm=0x%x %ux%u tcc=%u tfx=%u cbp=0x%x cpsm=0x%x csa=%u fst=%u"
+                     " scissor=%u..%u,%u..%u\n",
+                     static_cast<unsigned long long>(tick), static_cast<unsigned>(m_prim.type), m_prim.ctxt ? 1u : 0u,
+                     vertexCount, entry.xMin - ofx, entry.xMax - ofx, entry.yMin - ofy, entry.yMax - ofy, entry.zMin,
+                     entry.zMax, static_cast<unsigned>(entry.aMin), static_cast<unsigned>(entry.aMax),
+                     static_cast<unsigned>(entry.frame.fbp), static_cast<unsigned>(entry.frame.fbw),
+                     static_cast<unsigned>(entry.frame.psm), static_cast<unsigned>(entry.frame.fbmsk),
+                     static_cast<unsigned>(entry.zbuf.zbp), entry.zbuf.zmask ? 1u : 0u,
+                     static_cast<unsigned long long>(entry.test), static_cast<unsigned long long>(entry.alpha),
+                     m_prim.abe ? 1u : 0u, m_prim.fge ? 1u : 0u, m_prim.tme ? 1u : 0u,
+                     static_cast<unsigned>(entry.tex0.tbp0), static_cast<unsigned>(entry.tex0.tbw),
+                     static_cast<unsigned>(entry.tex0.psm), 1u << entry.tex0.tw, 1u << entry.tex0.th,
+                     static_cast<unsigned>(entry.tex0.tcc), static_cast<unsigned>(entry.tex0.tfx),
+                     static_cast<unsigned>(entry.tex0.cbp), static_cast<unsigned>(entry.tex0.cpsm),
+                     static_cast<unsigned>(entry.tex0.csa), m_prim.fst ? 1u : 0u,
+                     static_cast<unsigned>(entry.scissor.x0), static_cast<unsigned>(entry.scissor.x1),
+                     static_cast<unsigned>(entry.scissor.y0), static_cast<unsigned>(entry.scissor.y1));
+        if (m_debugHistoryPaused)
+            return;
     }
 
     recordDebugEventUnlocked(entry);
