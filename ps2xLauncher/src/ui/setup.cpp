@@ -266,6 +266,8 @@ namespace ps2x::launcher
                         *why = trf("Add the {1} disc's image too: the patch is applied to it.", game().release);
                     return false;
                 }
+                if (needsPatch(disc, patch, why ? why : &ignored))
+                    return false;
                 return !patch.set() || patchApplies(disc, patch, why ? why : &ignored);
             }
 
@@ -460,8 +462,11 @@ namespace ps2x::launcher
                 cardBegin();
                 std::string why;
                 const bool ok = installable(&why);
-                cardTitle(tr("Patch"), patch.set() ? (ok ? tr("Added") : tr("Not usable")) : tr("Optional"),
-                          patch.set() ? (ok ? kOk : kWarn) : kFaint);
+                const bool needed = !g.releaseAlone;
+                // TRANSLATORS: The state of the patch card where the port is made for a version of the disc a patch
+                // makes, and no patch has been added.
+                cardTitle(tr("Patch"), patch.set() ? (ok ? tr("Added") : tr("Not usable")) : needed ? tr("Needed") : tr("Optional"),
+                          patch.set() ? (ok ? kOk : kWarn) : needed ? kWarn : kFaint);
                 if (patch.set())
                 {
                     pathLine(F.regular, 13, alpha(kText, 0.82f), "", patch.path);
@@ -478,6 +483,14 @@ namespace ps2x::launcher
                         patch = Patch();
                         patchFound = false;
                     }
+                }
+                else if (needed)
+                {
+                    Source release; // the disc added, or the one to add
+                    release.files = 1;
+                    std::string said;
+                    if (needsPatch(release, patch, &said))
+                        para(F.regular, 13, alpha(kText, 0.82f), said.c_str());
                 }
                 else
                     for (size_t v = 0; v < g.discVariants.size(); ++v)

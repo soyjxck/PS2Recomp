@@ -189,6 +189,10 @@ msgstr "no se pudo leer {1} del disco"
 msgid "this disc's {1} is not the one this build was made from (SHA-1 {2}): another pressing, or a damaged or modified copy"
 msgstr "el {1} de este disco no es aquel con el que se hizo esta compilación (SHA-1 {2}): otra edición, o una copia dañada o modificada"
 
+#: ps2xLauncher/src/install/iso.cpp
+msgid "this disc's {1} and its other files are not of the same version: a damaged or modified copy"
+msgstr "el {1} de este disco y sus demás archivos no son de la misma versión: una copia dañada o modificada"
+
 #: ps2xLauncher/src/install/iso.cpp ps2xLauncher/src/install/variant.cpp ps2xLauncher/src/install/vcdiff.cpp
 msgid "could not write {1}"
 msgstr "no se pudo escribir {1}"
@@ -246,6 +250,11 @@ msgstr "el {1}"
 #: ps2xLauncher/src/install/variant.cpp
 msgid "the {1} release"
 msgstr "la versión {1}"
+
+#. The disc added is the release, and the port is made for a version of it the community made, which a patch makes: "This port is made for the English translation v1.1: add its patch, Lost Kefin English V1.1.xdelta, or the image it makes in the place of the disc."
+#: ps2xLauncher/src/install/variant.cpp
+msgid "This port is made for {1}: add its patch, {2}, or the image it makes in the place of the disc."
+msgstr "Este port está hecho para {1}: añade su parche, {2}, o la imagen que crea en lugar del disco."
 
 #: ps2xLauncher/src/install/variant.cpp
 msgid "this is a patch, and {1} takes none"
@@ -807,6 +816,7 @@ msgstr "Escribe abajo la ruta del .iso, o de la carpeta que contiene los archivo
 msgid "A file or folder can also be dropped onto this window."
 msgstr "También puedes soltar un archivo o una carpeta sobre esta ventana."
 
+#. The state of the patch card where the port is made for a version of the disc a patch makes, and no patch has been added.
 #: ps2xLauncher/src/ui/setup.cpp
 msgid "Patch"
 msgstr "Parche"

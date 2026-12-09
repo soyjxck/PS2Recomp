@@ -402,7 +402,12 @@ namespace ps2x::launcher
         Sha1 hash;
         hash.update(executable.data(), executable.size());
         const std::string sha1 = hash.hex();
-        if (sha1 != wanted.bootSha1)
+        // A variant may have an executable of its own (DiscVariant::bootSha1).
+        int ownBoot = -1;
+        for (size_t v = 0; v < wanted.discVariants.size(); ++v)
+            if (*wanted.discVariants[v].bootSha1 && sha1 == wanted.discVariants[v].bootSha1)
+                ownBoot = static_cast<int>(v);
+        if (sha1 != wanted.bootSha1 && ownBoot < 0)
         {
             *err = trf("this disc's {1} is not the one this build was made from (SHA-1 {2}): another pressing, or a "
                        "damaged or modified copy",
@@ -410,6 +415,14 @@ namespace ps2x::launcher
             return false;
         }
         disc->variant = variantOf(disc->files);
+        // The executable says which variant the disc is as well as its files.
+        const bool ownExecutable = disc->variant >= 0 && *wanted.discVariants[static_cast<size_t>(disc->variant)].bootSha1;
+        if (ownBoot >= 0 ? disc->variant != ownBoot : ownExecutable)
+        {
+            *err = trf("this disc's {1} and its other files are not of the same version: a damaged or modified copy",
+                       wanted.bootFile);
+            return false;
+        }
         return true;
     }
 

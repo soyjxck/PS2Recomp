@@ -76,6 +76,11 @@ namespace ps2x::launcher
         bool set() const { return variant >= 0; }
     };
 
+    // True where what the player gave is the release alone and the release
+    // is not the game by itself (Game::releaseAlone), with `why` the
+    // sentence that says what to add.
+    bool needsPatch(const Source &source, const Patch &patch, std::string *why);
+
     // "the US release", "the undub v1.0a (Japanese voices)": a variant (-1
     // for the release), as a sentence names it in the player's language.
     std::string variantName(int variant);

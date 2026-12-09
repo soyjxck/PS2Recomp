@@ -76,6 +76,17 @@ release, with the undub v1.0a (Japanese voices) beside it"), and that a
 variant added later needs the release's image again: the patch reads the
 whole image. A game that describes no variants has a setup as it was.
 
+**A variant with an executable of its own.** A translation may rewrite the
+executable (Ys V's English patch does), and the port is then recompiled
+from the variant's: `DiscVariant::bootSha1` names it, the executable is one
+of the variant's `files`, and the setup takes a disc whose executable is
+either. `Game::releaseAlone = false` says the release is not the game by
+itself: the setup installs it only with a patch that makes such a variant
+(the Patch card says "Needed", and Next waits for it), `--install` and
+`--prepare` look for the patch beside the image when none is named, and
+the release is never kept beside the variant. A disc whose executable and
+other files are of different versions is refused as a modified copy.
+
 **The launcher** (`src/ui/launcher.cpp`): Play, Settings, Quit, over a picture
 of the game's own.
 

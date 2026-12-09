@@ -203,8 +203,13 @@ namespace ps2x::launcher
         std::error_code ec;
         Status status;
         // The executable is moved into place last: with it, the copy is whole.
-        status.disc = fs::exists(gameDir(base) / "SYSTEM.CNF", ec) &&
-                      sha1File(gameDir(base) / game().bootFile) == game().bootSha1;
+        if (fs::exists(gameDir(base) / "SYSTEM.CNF", ec))
+        {
+            const std::string boot = sha1File(gameDir(base) / game().bootFile);
+            status.disc = game().releaseAlone && boot == game().bootSha1;
+            for (const DiscVariant &variant : game().discVariants)
+                status.disc = status.disc || (*variant.bootSha1 && boot == variant.bootSha1);
+        }
         // Which variant of the disc, by the sizes of its own files.
         const std::vector<DiscVariant> &variants = game().discVariants;
         for (size_t v = 0; status.disc && v < variants.size(); ++v)
@@ -250,6 +255,8 @@ namespace ps2x::launcher
     bool install(const fs::path &base, const Source &source,
                  const std::function<bool(uint64_t, uint64_t, const std::string &)> &progress, std::string *err)
     {
+        if (needsPatch(source, Patch(), err))
+            return false;
         std::error_code ec;
         const fs::path folder = gameDir(base), stage = staging(base);
         fs::create_directories(folder, ec);
@@ -306,7 +313,7 @@ namespace ps2x::launcher
     bool canKeepRelease(const Status &have, const Source &source, const Patch &patch)
     {
         const int variant = patch.set() ? patch.variant : source.variant;
-        if (variant < 0 || !*game().discVariants[static_cast<size_t>(variant)].folder)
+        if (variant < 0 || !*game().discVariants[static_cast<size_t>(variant)].folder || !game().releaseAlone)
             return false;
         // The release's files: they come with the image the patch is applied to, or are installed already.
         return patch.set() || (have.disc && have.variant < 0);
@@ -487,6 +494,14 @@ namespace ps2x::launcher
             std::printf("%s: %s\n", utf8(patchPath).c_str(), err.c_str());
             return 1;
         }
+        // Where the release is not the game alone, the patch the player
+        // downloaded beside the image will do.
+        if (patchPath.empty() && needsPatch(source, patch, &err) &&
+            !(source.image && patchBeside(sourcePath, &patch) && patchApplies(source, patch, &err)))
+        {
+            std::printf("%s: %s\n", utf8(sourcePath).c_str(), err.c_str());
+            return 1;
+        }
         const Status have = installed(base);
         const uint64_t bytes = installBytes(have, source, patch, true);
         const uint64_t space = freeBytes(base);
@@ -570,6 +585,10 @@ namespace ps2x::launcher
             return false;
         }
         *said += discSaid(source, gigabytesOf(source.bytes, "%.2f").c_str());
+        // The release where it is not the game alone: what to add.
+        std::string needed;
+        if (needsPatch(source, Patch(), &needed))
+            *said += ". " + needed;
         return true;
     }
 
@@ -612,6 +631,7 @@ namespace ps2x::launcher
         {
             const bool have = installed(base).ready();
             Source source;
+            Patch patch;
             if (!disc.empty())
             {
                 std::string err;
@@ -624,6 +644,14 @@ namespace ps2x::launcher
                 {
                     std::fprintf(stderr, "--prepare: %s: %s is installed already\n", utf8(disc).c_str(), game().name);
                     source = Source();
+                }
+                // Where the release is not the game alone, with the patch the
+                // player downloaded beside the image.
+                if (needsPatch(source, patch, &err) &&
+                    !(source.image && patchBeside(disc, &patch) && patchApplies(source, patch, &err)))
+                {
+                    say("wrong-input game " + oneLine(err, 300));
+                    return failed(utf8(disc.filename().empty() ? disc : disc.filename()) + ": " + err);
                 }
             }
             if (!source.set())
@@ -645,20 +673,19 @@ namespace ps2x::launcher
             // A line each time the step changes or it gets half a percent further.
             double shown = -1;
             std::string step, err;
-            const bool ok = install(
-                base, source,
-                [&](uint64_t done, uint64_t total, const std::string &what)
+            const auto progress = [&](uint64_t done, uint64_t total, const std::string &what)
+            {
+                const double fraction = total != 0 ? static_cast<double>(done) / static_cast<double>(total) : 1.0;
+                if (what != step || fraction - shown >= 0.005)
                 {
-                    const double fraction = total != 0 ? static_cast<double>(done) / static_cast<double>(total) : 1.0;
-                    if (what != step || fraction - shown >= 0.005)
-                    {
-                        step = what;
-                        shown = fraction;
-                        progressLine(fraction, what);
-                    }
-                    return true;
-                },
-                &err);
+                    step = what;
+                    shown = fraction;
+                    progressLine(fraction, what);
+                }
+                return true;
+            };
+            const bool ok = patch.set() ? install(base, source, patch, false, progress, &err)
+                                        : install(base, source, progress, &err);
             if (!ok)
                 return failed(trf("The install failed: {1}", err));
             if (!installed(base).ready())

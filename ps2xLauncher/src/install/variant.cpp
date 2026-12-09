@@ -188,7 +188,7 @@ namespace ps2x::launcher
                 check.name = boot->path;
                 check.offset = boot->offset;
                 check.size = boot->size;
-                check.sha1 = game().bootSha1;
+                check.sha1 = *variant.bootSha1 ? variant.bootSha1 : game().bootSha1;
                 outputs.push_back(std::move(check));
                 return true;
             }
@@ -242,6 +242,28 @@ namespace ps2x::launcher
             return trf("the {1}", tr(g.discVariants[static_cast<size_t>(variant)].name));
         // TRANSLATORS: The game's disc as it was released: "the US release".
         return trf("the {1} release", g.release);
+    }
+
+    bool needsPatch(const Source &source, const Patch &patch, std::string *why)
+    {
+        const Game &g = game();
+        if (g.releaseAlone || patch.set() || !source.set() || source.variant >= 0)
+            return false;
+        // Named after the variant the build was made from, where there is one.
+        int named = -1;
+        for (size_t v = 0; v < g.discVariants.size(); ++v)
+            if (named < 0 && *g.discVariants[v].patch.name)
+                named = static_cast<int>(v);
+        for (size_t v = 0; v < g.discVariants.size(); ++v)
+            if (*g.discVariants[v].bootSha1 && *g.discVariants[v].patch.name)
+                named = static_cast<int>(v);
+        if (why && named >= 0)
+            // TRANSLATORS: The disc added is the release, and the port is made for a version of it the community made,
+            // which a patch makes: "This port is made for the English translation v1.1: add its patch, Lost Kefin
+            // English V1.1.xdelta, or the image it makes in the place of the disc."
+            *why = trf("This port is made for {1}: add its patch, {2}, or the image it makes in the place of the disc.",
+                       variantName(named), g.discVariants[static_cast<size_t>(named)].patch.name);
+        return true;
     }
 
     uint64_t variantBytes(int variant)

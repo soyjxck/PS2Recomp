@@ -198,5 +198,57 @@ void register_ps2_launcher_install_tests()
             t.Equals(prepared(base, {}, &lines), 1, "no disc and no game");
             t.IsTrue(!lines.empty() && startsWith(lines.back(), "The game is not installed yet"), "asks for the disc");
         });
+
+        tc.Run("a port made for a variant with an executable of its own takes the release only with its patch", [](TestCase &t)
+               {
+            // As Ys V: recompiled from the executable the English patch makes
+            // of the Japanese disc's, with a data file of its own as well.
+            Scratch scratch;
+            const std::string translatedExecutable = "the translated executable";
+            const fs::path release = makeDisc(scratch.dir / "release", kBootFile, "the game's executable");
+            const fs::path translated = makeDisc(scratch.dir / "translated", kBootFile, translatedExecutable);
+            write(translated / "DATA" / "FILE.BIN", std::string(6000, 't'));
+            const fs::path mixed = makeDisc(scratch.dir / "mixed", kBootFile, translatedExecutable);
+            const fs::path base = scratch.dir / "base";
+            describe(release);
+            static std::string translatedSha1;
+            translatedSha1 = sha1File(translated / kBootFile);
+            DiscVariant variant;
+            variant.name = "translation";
+            variant.files = {{kBootFile, translatedExecutable.size(), ""}, {"DATA/FILE.BIN", 6000, ""}};
+            variant.bootSha1 = translatedSha1.c_str();
+            variant.patch.name = "translation.xdelta";
+            ps2x::launcher::g_tested.discVariants = {variant};
+            ps2x::launcher::g_tested.releaseAlone = false;
+
+            Source source;
+            std::string err;
+            t.IsTrue(identify(release, &source, &err), "the release is the game's disc: " + err);
+            t.Equals(source.variant, -1, "and not the variant");
+            t.IsTrue(needsPatch(source, Patch(), &err), "but not the game without the patch");
+            t.IsTrue(err.find("translation.xdelta") != std::string::npos, "which is named: " + err);
+            t.IsFalse(install(base, source, [](uint64_t, uint64_t, const std::string &) { return true; }, &err),
+                      "the release alone is not installed");
+            t.IsFalse(installed(base).ready(), "nothing is");
+
+            std::vector<std::string> lines;
+            t.Equals(prepared(base, {"--game=" + utf8(release)}, &lines), 1, "--prepare refuses it too");
+            bool wrong = false;
+            for (const std::string &line : lines)
+                wrong = wrong || startsWith(line, "wrong-input game ");
+            t.IsTrue(wrong, "as a wrong input");
+            t.IsFalse(installed(base).ready(), "and installs nothing");
+
+            t.IsTrue(identify(translated, &source, &err), "a disc of the variant, by its own executable: " + err);
+            t.Equals(source.variant, 0, "is the variant");
+            t.IsFalse(needsPatch(source, Patch(), &err), "and needs nothing more");
+            t.Equals(prepared(base, {"--game=" + utf8(translated)}, &lines), 0, "--prepare installs it");
+            const Status now = installed(base);
+            t.IsTrue(now.ready(), "the game counts as installed with the variant's executable");
+            t.Equals(now.variant, 0, "as the variant");
+
+            t.IsFalse(identify(mixed, &source, &err), "the variant's executable with the release's data");
+            t.IsTrue(err.find("same version") != std::string::npos, "is a modified copy: " + err);
+        });
     });
 }

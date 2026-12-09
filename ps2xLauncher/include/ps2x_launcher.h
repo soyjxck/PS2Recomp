@@ -116,8 +116,9 @@ namespace ps2x::launcher
 
     // A version of the game's disc that the community made from the release
     // the build was recompiled from: an undub, a translation. Its executable
-    // is the release's (Game::bootSha1), so the recompiled code runs it;
-    // files of its own (`files`, all of them) tell it apart. The setup
+    // is the release's (Game::bootSha1), so the recompiled code runs it,
+    // unless it has one of its own (bootSha1); files of its own (`files`,
+    // all of them) tell it apart. The setup
     // installs it from a disc of it (an image or a folder) or from the
     // release's image and its patch, and keeps it beside the release's files
     // (in `folder`) or in their place, as the player chooses.
@@ -144,6 +145,11 @@ namespace ps2x::launcher
         const char *setting = "";
         const char *settingNote = "";
         VariantPatch patch; // a patch with no name for none
+        // The SHA-1 of its executable where it has one of its own: a
+        // translation that rewrites it, the build then being recompiled from
+        // the variant's (Ys V's English patch). "" for the release's. With
+        // one, the executable is one of `files` too.
+        const char *bootSha1 = "";
     };
 
     // An entry of the launcher's Credits panel: whose work it is, what it
@@ -187,6 +193,12 @@ namespace ps2x::launcher
         // undub), each with the patch that makes it; none for a game that
         // knows none, whose setup installs the release alone.
         std::vector<DiscVariant> discVariants;
+        // False where the release's disc is not the game by itself: the build
+        // was recompiled from a variant's executable (DiscVariant::bootSha1;
+        // Ys V, from the Japanese disc and the English patch). The setup then
+        // installs the release only with a patch that makes such a variant,
+        // or a disc of the variant, and never keeps the release beside it.
+        bool releaseAlone = true;
 
         // The accent, and the same lit up (a button under the pointer).
         Colour accent{196, 30, 45}, accentBright{222, 50, 64};

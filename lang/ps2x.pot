@@ -188,6 +188,10 @@ msgstr ""
 msgid "this disc's {1} is not the one this build was made from (SHA-1 {2}): another pressing, or a damaged or modified copy"
 msgstr ""
 
+#: ps2xLauncher/src/install/iso.cpp
+msgid "this disc's {1} and its other files are not of the same version: a damaged or modified copy"
+msgstr ""
+
 #: ps2xLauncher/src/install/iso.cpp ps2xLauncher/src/install/variant.cpp ps2xLauncher/src/install/vcdiff.cpp
 msgid "could not write {1}"
 msgstr ""
@@ -244,6 +248,11 @@ msgstr ""
 #. The game's disc as it was released: "the US release".
 #: ps2xLauncher/src/install/variant.cpp
 msgid "the {1} release"
+msgstr ""
+
+#. The disc added is the release, and the port is made for a version of it the community made, which a patch makes: "This port is made for the English translation v1.1: add its patch, Lost Kefin English V1.1.xdelta, or the image it makes in the place of the disc."
+#: ps2xLauncher/src/install/variant.cpp
+msgid "This port is made for {1}: add its patch, {2}, or the image it makes in the place of the disc."
 msgstr ""
 
 #: ps2xLauncher/src/install/variant.cpp
@@ -806,6 +815,7 @@ msgstr ""
 msgid "A file or folder can also be dropped onto this window."
 msgstr ""
 
+#. The state of the patch card where the port is made for a version of the disc a patch makes, and no patch has been added.
 #: ps2xLauncher/src/ui/setup.cpp
 msgid "Patch"
 msgstr ""
