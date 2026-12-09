@@ -183,6 +183,29 @@ namespace ps2x
     //   frame before goes with that text, wherever `sides` would have put
     //   it; and text goes with a cluster that small on its line that it
     //   starts against, even if other clusters were drawn in between.
+    // - `textSprites` (1 for on) is for a game that draws more than its
+    //   letters from the texture at `text` (a gauge's strips, its frame):
+    //   then only the sprites from it are letters, and the rest are pieces
+    //   of clusters like any other.
+    // - `middle` (1 for on) narrows a cluster that starts in none of
+    //   `sides` about the middle of the frame, not about its first piece:
+    //   for a game whose windows are laid out on the 4:3 picture as a whole
+    //   (portraits standing at the two ends of a text box), which then keep
+    //   that layout in the middle of the wider one.
+    // - `wholeWidth` (1 for on) narrows a textured piece that spans the
+    //   whole width as well (a text box drawn as one picture from edge to
+    //   edge); a piece of plain colour that does (a fade) stays as it is.
+    // - `screens` (1 for on) is for a game that draws its pictures over
+    //   the whole screen and its fades in tiles: a layer (the pieces at one
+    //   depth) that covered the whole frame in the two vertical blanks
+    //   before, with a scene drawn under it, is drawn as the game sends it,
+    //   since it hides that scene, which would show at its sides narrowed.
+    //   Over no scene (a title screen on its own) it is narrowed with the
+    //   rest.
+    // - `marks` (1, as it starts) has sprites tested against the scene's
+    //   depth taken for marks over the scene; 0 for a game that has none,
+    //   whose scenes' sprites (sparks, smoke) come out of the narrowed
+    //   camera already narrowed.
     struct FlatLayer
     {
         float narrow = 1.0f;
@@ -196,6 +219,11 @@ namespace ps2x
             int towards = 0; // -1 the left of the frame, 1 the right, 0 unused
         } sides[4]{};
         uint32_t pictures = 0;
+        uint32_t textSprites = 0;
+        uint32_t middle = 0;
+        uint32_t wholeWidth = 0;
+        uint32_t screens = 0;
+        uint32_t marks = 1;
     };
     // Any thread may call it.
     void setFlatLayer(const FlatLayer &layer);

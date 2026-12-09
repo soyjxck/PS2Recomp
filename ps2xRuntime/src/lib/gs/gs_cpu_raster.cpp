@@ -4304,6 +4304,9 @@ namespace
     ps2x::FlatLayer g_flatLayer;
     std::atomic<uint64_t> g_flatTick{0u};
     constexpr uint64_t kFlatSeenFor = 16u; // vertical blanks
+    // (FlatLayer::screens) The draws of the scene in two vertical blanks
+    // past which there is a scene (a clear of the frame is no scene).
+    constexpr uint32_t kFlatScene = 16u;
 }
 
 void GSCpuBackend::NoteFlatFrame(uint64_t vsyncTick)
@@ -4340,6 +4343,25 @@ bool GSCpuBackend::NarrowFlat(const GSPrimitiveBatch &batch)
     const float width = layer.width;
     if (static_cast<float>(ctx.frame.fbw * 64u) != width)
         return false;
+    // (layer.screens) Every two vertical blanks: the layers that covered
+    // the whole frame over a scene in the two before.
+    const bool screens = layer.screens != 0u;
+    if (screens)
+    {
+        const uint64_t tick = g_flatTick.load(std::memory_order_relaxed);
+        if (tick < m_flatCoverFrom || tick >= m_flatCoverFrom + 2u)
+        {
+            m_flatWholeCount = 0u;
+            for (uint32_t i = 0; i < m_flatCoverCount && m_flatSceneDraws > kFlatScene; ++i)
+            {
+                if (m_flatCovers[i].whole && m_flatWholeCount < m_flatWhole.size())
+                    m_flatWhole[m_flatWholeCount++] = m_flatCovers[i].depth;
+            }
+            m_flatCoverCount = 0u;
+            m_flatSceneDraws = 0u;
+            m_flatCoverFrom = tick;
+        }
+    }
     int count = 0;
     switch (state.prim.type)
     {
@@ -4367,7 +4389,10 @@ bool GSCpuBackend::NarrowFlat(const GSPrimitiveBatch &batch)
         for (int i = 0; i < count - 1; ++i)
         {
             if (batch.vertices[i].z != z)
+            {
+                ++m_flatSceneDraws; // the scene's own shapes
                 return false;
+            }
         }
     }
     const float offsetX = static_cast<float>(ctx.xyoffset.ofx) * 0.0625f, offsetY = static_cast<float>(ctx.xyoffset.ofy) * 0.0625f;
@@ -4387,9 +4412,43 @@ bool GSCpuBackend::NarrowFlat(const GSPrimitiveBatch &batch)
     bool farSideStays = false;
     if (z == depth || z >= layer.ceiling)
     {
-        // Nothing of it on the frame, or all the way across it, or a
-        // picture of the scene.
-        if (right <= 0.0f || left >= width || (left <= 0.5f && right >= width - 0.5f))
+        if (screens && right > 0.0f && left < width)
+        {
+            // What this layer has covered in these vertical blanks.
+            FlatCover *cover = nullptr;
+            for (uint32_t i = 0; i < m_flatCoverCount && cover == nullptr; ++i)
+            {
+                if (m_flatCovers[i].depth == z)
+                    cover = &m_flatCovers[i];
+            }
+            if (cover == nullptr && m_flatCoverCount < m_flatCovers.size())
+            {
+                cover = &m_flatCovers[m_flatCoverCount++];
+                *cover = {z, left, top, right, bottom, false};
+            }
+            if (cover != nullptr)
+            {
+                cover->x0 = std::min(cover->x0, left);
+                cover->y0 = std::min(cover->y0, top);
+                cover->x1 = std::max(cover->x1, right);
+                cover->y1 = std::max(cover->y1, bottom);
+                cover->whole = cover->x0 <= static_cast<float>(ctx.scissor.x0) + 0.5f &&
+                               cover->x1 >= static_cast<float>(ctx.scissor.x1) + 0.5f &&
+                               cover->y0 <= static_cast<float>(ctx.scissor.y0) + 0.5f &&
+                               cover->y1 >= static_cast<float>(ctx.scissor.y1) + 0.5f;
+                if (cover->whole && m_flatSceneDraws > kFlatScene)
+                    return false;
+            }
+            for (uint32_t i = 0; i < m_flatWholeCount; ++i)
+            {
+                if (m_flatWhole[i] == z)
+                    return false;
+            }
+        }
+        // Nothing of it on the frame, or all the way across it (unless a
+        // picture that is, with wholeWidth), or a picture of the scene.
+        const bool across = left <= 0.5f && right >= width - 0.5f;
+        if (right <= 0.0f || left >= width || (across && (layer.wholeWidth == 0u || !state.prim.tme)))
             return false;
         if (state.prim.tme && (ctx.tex0.psm == 0u || ctx.tex0.psm == 1u))
             return false;
@@ -4423,7 +4482,7 @@ bool GSCpuBackend::NarrowFlat(const GSPrimitiveBatch &batch)
             }
             return nullptr;
         };
-        if (state.prim.tme && layer.text != 0u && ctx.tex0.tbp0 == layer.text)
+        if (state.prim.tme && layer.text != 0u && ctx.tex0.tbp0 == layer.text && (sprite || layer.textSprites == 0u))
         {
             // A letter: of the text it is near, which is where its first
             // letter said.
@@ -4469,7 +4528,7 @@ bool GSCpuBackend::NarrowFlat(const GSPrimitiveBatch &batch)
             {
                 if (pictures && m_flatCluster.set)
                     note(m_flatClusters, m_flatClustersAt, m_flatCluster, 0.0f);
-                m_flatCluster = {true, left, top, right, bottom, (left + right) * 0.5f};
+                m_flatCluster = {true, left, top, right, bottom, layer.middle != 0u ? width * 0.5f : (left + right) * 0.5f};
                 // A picture set in a line of text is of that text, which is
                 // drawn after it: where the text was the frame before.
                 const FlatSeen *text = !pictures ? nullptr : find(m_flatTexts, m_flatTextsAt, [&](const FlatSeen &one)
@@ -4497,7 +4556,7 @@ bool GSCpuBackend::NarrowFlat(const GSPrimitiveBatch &batch)
             farSideStays = about == 0.0f || about == width;
         }
     }
-    else if (z > depth || (sprite && depthTested && z > 0.0))
+    else if (z > depth || (layer.marks != 0u && sprite && depthTested && z > 0.0))
     {
         // Over something in the scene: the run of primitives at this depth
         // keeps the place its first one has.
@@ -4512,6 +4571,7 @@ bool GSCpuBackend::NarrowFlat(const GSPrimitiveBatch &batch)
     }
     else
     {
+        ++m_flatSceneDraws;
         return false;
     }
 

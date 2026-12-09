@@ -431,6 +431,22 @@ private:
     std::array<FlatSeen, 16> m_flatClusters{}, m_flatTexts{};
     uint32_t m_flatClustersAt = 0, m_flatTextsAt = 0;
     float m_flatLine = 0.0f; // m_flatText's letters
+    // FlatLayer::screens: what each layer (the pieces at one depth) covers
+    // in the two vertical blanks from m_flatCoverFrom on, and how much of
+    // the scene was drawn in them; the depths of the layers that covered
+    // the whole frame over a scene in the two before.
+    struct FlatCover
+    {
+        double depth = 0.0;
+        float x0 = 0.0f, y0 = 0.0f, x1 = 0.0f, y1 = 0.0f;
+        bool whole = false;
+    };
+    std::array<FlatCover, 16> m_flatCovers{};
+    uint32_t m_flatCoverCount = 0;
+    uint64_t m_flatCoverFrom = 0;
+    uint32_t m_flatSceneDraws = 0;
+    std::array<double, 4> m_flatWhole{};
+    uint32_t m_flatWholeCount = 0;
     std::array<uint8_t, kVramPages> m_cardAhead{};
     // The last image transfer that stored anything in each page, and what
     // kind of pixels it was (GpuAdopt).
