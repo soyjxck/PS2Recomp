@@ -93,6 +93,8 @@ namespace ps2x::launcher
         }
         art.wait();
         dropArt(shared.art);
+        if (result == kPlay)
+            handOverFront();
         closeWindow();
         return result == kPlay && installed(base).ready() ? kPlay : kQuit;
     }

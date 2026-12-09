@@ -94,5 +94,10 @@ namespace ps2x::launcher
             return;
         ShellExecuteW(nullptr, L"open", widen(url.c_str()).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
     }
+
+    void handOverFront()
+    {
+        AllowSetForegroundWindow(ASFW_ANY);
+    }
 }
 #endif

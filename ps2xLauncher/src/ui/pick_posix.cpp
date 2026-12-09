@@ -117,5 +117,7 @@ namespace ps2x::launcher
         pid_t child = 0;
         posix_spawnp(&child, opener, nullptr, nullptr, arguments, environ);
     }
+
+    void handOverFront() {}
 }
 #endif
