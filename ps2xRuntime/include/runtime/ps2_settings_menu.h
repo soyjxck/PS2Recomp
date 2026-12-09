@@ -4,8 +4,8 @@
 // The settings menu: pages of settings over the game's picture, worked with
 // the pad or the keyboard, for what the settings file holds.
 //
-// F2 opens and closes it, and so do L3 and R3 held together (the two sticks
-// pressed in), which the game hears of as well but few games mind. While it
+// F2 opens and closes it, and so do L3 and R3 pressed together (the two
+// sticks pressed in), which the game hears of as well but few games mind. While it
 // is open the game stands still and its pad is at rest. Up and down pick a
 // line, left and right change its value, L1 and R1 turn the page, circle or
 // START closes. A change is put into the settings file when the menu

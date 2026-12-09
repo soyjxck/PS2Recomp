@@ -3905,10 +3905,18 @@ void GSCpuBackend::RasteriseRowsScalar(const PreparedPrimitive &primitive, int y
 
 int GSCpuBackend::ScaleSetting()
 {
+    // How many times 640 by 448: the number itself, or a screen's size
+    // ("3840x2160"), as many times as a 16:9 picture 640 across takes to
+    // be that sharp (6 there).
     static const int scale = []
     {
         const char *asked = ps2x::setting("PS2X_GS_SCALE", "display.resolution");
-        return clampInt(asked ? std::atoi(asked) : 1, 1, 8);
+        int times = 1, across = 0, up = 0;
+        if (asked && std::sscanf(asked, "%d%*[xX*]%d", &across, &up) == 2 && across > 0 && up > 0)
+            times = std::max((across + 639) / 640, (up + 359) / 360);
+        else if (asked)
+            times = std::atoi(asked);
+        return clampInt(times, 1, 8);
     }();
     return scale;
 }

@@ -30,7 +30,6 @@ namespace
     constexpr uint16_t kUp = 0x0010u, kDown = 0x0040u, kLeft = 0x0080u, kRight = 0x0020u;
     constexpr uint16_t kCross = 0x4000u, kCircle = 0x2000u, kL1 = 0x0400u, kR1 = 0x0800u, kStart = 0x0008u;
 
-    constexpr double kChordSeconds = 0.3;   // L3 and R3 held this long
     constexpr double kRepeatAfter = 0.40;   // a direction held repeats after this
     constexpr double kRepeatEvery = 0.11;
     constexpr double kStartNotice = 7.0;    // how long the line at the start shows
@@ -57,8 +56,7 @@ namespace
         uint16_t held = 0;
         uint16_t repeating = 0;
         double repeatAt = 0.0;
-        double chordSince = -1.0;
-        bool chordSpent = false;
+        bool chordSpent = false; // L3 and R3 are down, and have opened or shut the menu
         bool unsaved = false;
         bool asking = false; // Quit to Desktop has been pressed and waits for its answer
         bool answer = false; // the answer it shows: No until it is changed
@@ -213,11 +211,15 @@ namespace
             row.key = "display.resolution";
             row.environment = "PS2X_GS_SCALE";
             row.label = TR_NOOP("Resolution");
-            row.description = TR_NOOP("How many times the game's own resolution the picture is drawn at. 3x suits a "
-                                      "1080p screen, 4x 1440p and 6x 4K. The higher ones need a strong graphics card: "
-                                      "lower it if the game slows down.");
-            row.choices = {{"1", "1x (PlayStation 2)"}, {"2", "2x"}, {"3", "3x"}, {"4", "4x"},
-                           {"5", "5x"}, {"6", "6x"}, {"7", "7x"}, {"8", "8x"}};
+            row.description = TR_NOOP("The resolution the game is drawn at. Pick your screen's: 1920x1080 for a "
+                                      "1080p screen, 2560x1440 for 1440p, 3840x2160 for 4K. The higher ones need a "
+                                      "strong graphics card: lower it if the game slows down.");
+            // (The file keeps how many times the PlayStation 2's 640 by 448
+            // it is: a wide picture is that many times 640 across, and is
+            // as sharp as the screen named.)
+            row.choices = {{"1", "640x448 (PlayStation 2)"}, {"2", "1280x720"}, {"3", "1920x1080"},
+                           {"4", "2560x1440"},              {"5", "3200x1800"}, {"6", "3840x2160 (4K)"},
+                           {"7", "4480x2520"},              {"8", "5120x2880 (5K)"}};
             rows.push_back(std::move(row));
         }
         {
@@ -708,7 +710,9 @@ void ps2x::settingsMenuFrame()
     if (all.begun < 0.0)
         all.begun = now;
 
-    // F2, or both sticks pressed in on any controller for a moment.
+    // F2, or both sticks pressed in on any controller: at once, as the
+    // second goes down (a click of the two takes a tenth of a second, and
+    // was missed when they had to be held), and once until both are let go.
     bool toggle = IsKeyPressed(KEY_F2);
     bool chord = false;
     for (int gamepad = 0; gamepad < 4; ++gamepad)
@@ -716,12 +720,9 @@ void ps2x::settingsMenuFrame()
                           IsGamepadButtonDown(gamepad, GAMEPAD_BUTTON_RIGHT_THUMB));
     if (!chord)
     {
-        all.chordSince = -1.0;
         all.chordSpent = false;
     }
-    else if (all.chordSince < 0.0)
-        all.chordSince = now;
-    else if (!all.chordSpent && now - all.chordSince >= kChordSeconds)
+    else if (!all.chordSpent)
     {
         all.chordSpent = true;
         toggle = true;

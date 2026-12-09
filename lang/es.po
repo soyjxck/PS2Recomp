@@ -1508,8 +1508,8 @@ msgid "Resolution"
 msgstr "Resolución"
 
 #: ps2xRuntime/src/lib/ps2_settings_menu.cpp
-msgid "How many times the game's own resolution the picture is drawn at. 3x suits a 1080p screen, 4x 1440p and 6x 4K. The higher ones need a strong graphics card: lower it if the game slows down."
-msgstr "A cuántas veces la resolución propia del juego se dibuja la imagen. 3x va bien con una pantalla 1080p, 4x con 1440p y 6x con 4K. Los valores altos piden una tarjeta gráfica potente: bájalo si el juego se ralentiza."
+msgid "The resolution the game is drawn at. Pick your screen's: 1920x1080 for a 1080p screen, 2560x1440 for 1440p, 3840x2160 for 4K. The higher ones need a strong graphics card: lower it if the game slows down."
+msgstr "La resolución a la que se dibuja el juego. Elige la de tu pantalla: 1920x1080 para una pantalla 1080p, 2560x1440 para 1440p, 3840x2160 para 4K. Los valores altos piden una tarjeta gráfica potente: bájalo si el juego se ralentiza."
 
 #: ps2xRuntime/src/lib/ps2_settings_menu.cpp
 msgid "Interlacing"
@@ -1734,3 +1734,6 @@ msgstr "{1} fps   {2}% de velocidad"
 #: ps2xRuntime/src/lib/ps2_settings_menu_ui.cpp
 msgid "{1}  (next start)"
 msgstr "{1}  (próximo inicio)"
+
+#~ msgid "How many times the game's own resolution the picture is drawn at. 3x suits a 1080p screen, 4x 1440p and 6x 4K. The higher ones need a strong graphics card: lower it if the game slows down."
+#~ msgstr "A cuántas veces la resolución propia del juego se dibuja la imagen. 3x va bien con una pantalla 1080p, 4x con 1440p y 6x con 4K. Los valores altos piden una tarjeta gráfica potente: bájalo si el juego se ralentiza."
