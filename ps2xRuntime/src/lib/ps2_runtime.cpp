@@ -3728,6 +3728,12 @@ void PS2Runtime::run()
         if (WindowShouldClose() || ps2x::settingsMenuQuits())
         {
             RUNTIME_LOG("[run] window close requested, breaking out of loop");
+            // Gone from the screen and silent at once: the player need not
+            // watch the game's thread come to a stop.
+            ps2x::audio::setMuted(true);
+#if !defined(PLATFORM_VITA)
+            SetWindowState(FLAG_WINDOW_HIDDEN);
+#endif
             requestStop();
             break;
         }
@@ -3736,6 +3742,20 @@ void PS2Runtime::run()
     requestStop();
     if (gameThread.joinable())
     {
+        // A game thread that does not come to a stop (in a wait that never
+        // hears of it) does not keep the program, whose window is gone: it
+        // ends without it a few seconds on.
+        constexpr int kStopSeconds = 5;
+        const auto giveUp = std::chrono::steady_clock::now() + std::chrono::seconds(kStopSeconds);
+        while (!gameThreadFinished.load(std::memory_order_acquire) && std::chrono::steady_clock::now() < giveUp)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        if (!gameThreadFinished.load(std::memory_order_acquire))
+        {
+            std::fprintf(stderr, "[run] the game's thread did not stop within %d s (PC=0x%x): the program ends without it\n",
+                         kStopSeconds, static_cast<unsigned>(m_debugPc.load(std::memory_order_relaxed)));
+            std::fflush(nullptr);
+            std::_Exit(0);
+        }
         gameThread.join();
     }
 
