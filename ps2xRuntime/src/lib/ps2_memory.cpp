@@ -2386,6 +2386,69 @@ namespace
             (void)eop; // a transfer carries many packets back to back
         }
     }
+
+    // PS2X_GIF_TRACE: packets, of any path, that end before the data of one
+    // of their tags does. The GS takes each packet as a whole, so what was
+    // left of that tag's data is read from the next packet as tags. With
+    // the packet's first qwords, its path and where it lies in guest RAM.
+    int g_ps2xGifShortRemaining = 48;
+    int g_ps2xGifShortFollow[4] = {}; // packets after a short one still to show, per path
+    void traceShortGifPackets(const uint8_t *rdram, GifPathId pathId, const uint8_t *data, uint32_t sizeBytes)
+    {
+        const uint32_t qwords = sizeBytes / 16u;
+        auto word = [&](uint32_t q, uint32_t i)
+        {
+            uint32_t value;
+            std::memcpy(&value, data + q * 16u + i * 4u, sizeof(value));
+            return value;
+        };
+        int &follow = g_ps2xGifShortFollow[static_cast<int>(pathId) & 3];
+        if (follow > 0)
+        {
+            --follow;
+            std::fprintf(stderr, "[gif]   next packet path=%d bytes=%u\n", static_cast<int>(pathId), sizeBytes);
+            for (uint32_t i = 0; i < qwords && i < 4u; ++i)
+                std::fprintf(stderr, "[gif]   %3u: %08x %08x %08x %08x\n", i, word(i, 0), word(i, 1), word(i, 2), word(i, 3));
+        }
+        uint32_t q = 0;
+        while (q < qwords)
+        {
+            const uint32_t tagQword = q;
+            const uint32_t w0 = word(q, 0), w1 = word(q, 1);
+            ++q;
+            const uint32_t nloop = w0 & 0x7FFFu;
+            const uint32_t flg = (w1 >> 26) & 3u;
+            uint32_t nreg = (w1 >> 28) & 0xFu;
+            if (nreg == 0u)
+                nreg = 16u;
+            uint32_t need = 0u;
+            if (flg == 0u)
+                need = nloop * nreg;
+            else if (flg == 1u)
+                need = (nloop * nreg + 1u) / 2u;
+            else
+                need = nloop;
+            if (q + need <= qwords)
+            {
+                q += need;
+                continue;
+            }
+            // VIF1 sends an IMAGE tag's data on with the next DIRECT
+            // (m_vif1PendingPath2ImageQwc): not a fault.
+            if (g_ps2xGifShortRemaining <= 0 || (flg >= 2u && pathId == GifPathId::Path2))
+                return;
+            --g_ps2xGifShortRemaining;
+            follow = 2;
+            long long guest = -1;
+            if (rdram && data >= rdram && data < rdram + PS2_RAM_SIZE)
+                guest = data - rdram;
+            std::fprintf(stderr, "[gif] short packet path=%d guest=0x%llx bytes=%u tag at qword %u: nloop=%u flg=%u nreg=%u needs %u qwords, %u left\n",
+                         static_cast<int>(pathId), guest, sizeBytes, tagQword, nloop, flg, nreg, need, qwords - q);
+            for (uint32_t i = 0; i < qwords && i < 6u; ++i)
+                std::fprintf(stderr, "[gif]   %3u: %08x %08x %08x %08x\n", i, word(i, 0), word(i, 1), word(i, 2), word(i, 3));
+            return;
+        }
+    }
 }
 
 void PS2Memory::submitGifPacket(GifPathId pathId, const uint8_t *data, uint32_t sizeBytes, bool drainImmediately, bool path2DirectHl)
@@ -2403,6 +2466,8 @@ void PS2Memory::submitGifPacket(GifPathId pathId, const uint8_t *data, uint32_t 
 
     if (g_ps2xGifTraceRemaining > 0 && pathId != GifPathId::Path1)
         traceWildGifPrimitives(m_rdram, pathId, data, sizeBytes);
+    if (g_ps2xGifTraceRemaining > 0)
+        traceShortGifPackets(m_rdram, pathId, data, sizeBytes);
 
     if (pathId == GifPathId::Path3)
     {
