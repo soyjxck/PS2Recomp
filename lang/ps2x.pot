@@ -339,6 +339,68 @@ msgstr ""
 msgid "written: {1}"
 msgstr ""
 
+#: ps2xLauncher/src/saves/cli.cpp
+msgid "{1} is not an option this command takes"
+msgstr ""
+
+#: ps2xLauncher/src/saves/cli.cpp
+msgid "{1} KB in {2} file"
+msgid_plural "{1} KB in {2} files"
+msgstr[0] ""
+msgstr[1] ""
+
+#: ps2xLauncher/src/saves/cli.cpp
+msgid "No saves taken from {1}: {2}"
+msgstr ""
+
+#: ps2xLauncher/src/saves/cli.cpp
+msgid "{1}: added"
+msgstr ""
+
+#: ps2xLauncher/src/saves/cli.cpp
+msgid "{1}: replaced"
+msgstr ""
+
+#: ps2xLauncher/src/saves/cli.cpp
+msgid "{1}: on the card already, left as it is (--replace replaces it)"
+msgstr ""
+
+#: ps2xLauncher/src/saves/cli.cpp
+msgid "{1}: not added: {2}"
+msgstr ""
+
+#: ps2xLauncher/src/saves/cli.cpp
+msgid "{1} save of another game left out (--all takes every save)"
+msgid_plural "{1} saves of other games left out (--all takes every save)"
+msgstr[0] ""
+msgstr[1] ""
+
+#: ps2xLauncher/src/saves/cli.cpp
+msgid "No saves of {1} in {2} ({3})"
+msgstr ""
+
+#: ps2xLauncher/src/saves/cli.cpp
+msgid "Memory card {1}: {2}"
+msgstr ""
+
+#: ps2xLauncher/src/saves/cli.cpp
+msgid "No save named {1} on memory card {2}"
+msgstr ""
+
+#: ps2xLauncher/src/saves/cli.cpp
+msgid "{1} not written: {2}"
+msgstr ""
+
+#: ps2xLauncher/src/saves/cli.cpp
+msgid "{1} written: {2}, {3} file"
+msgid_plural "{1} written: {2}, {3} files"
+msgstr[0] ""
+msgstr[1] ""
+
+#: ps2xLauncher/src/saves/cli.cpp
+msgid "no saves"
+msgstr ""
+
 #: ps2xLauncher/src/ui/achievements_panel.cpp
 msgid "Jan"
 msgstr ""

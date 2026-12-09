@@ -7,6 +7,7 @@
 #include "game.h"
 #include "install/install.h"
 #include "install/vcdiff.h"
+#include "saves/saves.h"
 #include "ui/ui.h"
 #include "runtime/ps2_settings.h"
 #include "runtime/ps2_settings_menu.h"
@@ -296,9 +297,16 @@ namespace ps2x::launcher
                         "       %s --check <disc>       say whether an .iso or a folder is the game's disc\n"
                         "       %s --patch <patch> <file> <result>\n"
                         "       %*s                      apply a patch (.xdelta, VCDIFF) to a file, into a new one\n"
+                        "       %s --import-saves <card or save> [--card=2] [--replace] [--all]\n"
+                        "       %*s                      put the game's saves from a memory card (.ps2, a folder)\n"
+                        "       %*s                      or a save (.psu, .max, .sps, .xps) on the game's card\n"
+                        "       %s --export-save <name> <file.psu> [--card=2]\n"
+                        "       %*s                      write a save of the game's card as a .psu\n"
+                        "       %s --list-saves [<card or save>]\n"
+                        "       %*s                      list the saves on the game's cards, or in a file\n"
                         "       %s <guest executable>   run the runtime on that file\n",
                         program, pad, "", program, program, program, program, pad, "", pad, "", program, pad, "", program,
-                        program, pad, "", program);
+                        program, pad, "", program, pad, "", pad, "", program, pad, "", program, pad, "", program);
             return 1;
         }
 
@@ -406,7 +414,8 @@ namespace ps2x::launcher
         // to show one: in the player's language (runtime/ps2_lang.h), which
         // is PS2X_UI_LANGUAGE's, else the settings file's where the command
         // is given in the install's folder, else the system's.
-        if (first == "--install" || first == "--prepare" || first == "--check" || first == "--patch")
+        if (first == "--install" || first == "--prepare" || first == "--check" || first == "--patch" ||
+            first == "--import-saves" || first == "--export-save" || first == "--list-saves")
             consoleInUtf8();
         if (first == "--install")
             return args.size() == 2 || args.size() == 3
@@ -419,6 +428,14 @@ namespace ps2x::launcher
         if (first == "--patch")
             return args.size() == 4 ? vcdiff::patchCli(pathFromUtf8(args[1]), pathFromUtf8(args[2]), pathFromUtf8(args[3]))
                                     : usage();
+        if (first == "--import-saves" || first == "--export-save" || first == "--list-saves")
+        {
+            const std::vector<std::string> rest(args.begin() + 1, args.end());
+            const int result = first == "--import-saves"  ? importSavesCli(base, rest)
+                               : first == "--export-save" ? exportSaveCli(base, rest)
+                                                          : listSavesCli(base, rest);
+            return result == 2 ? usage() : result;
+        }
         const bool ours = first == "--play" || first == "--launcher" || first == "--setup";
         if (ours && args.size() != 1)
             return usage();

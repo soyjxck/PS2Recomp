@@ -46,6 +46,21 @@
 //   program --patch <patch> <file> <result>
 //                                applies a patch (an .xdelta: VCDIFF as
 //                                xdelta3 writes it) to a file, into a new one
+//   program --import-saves <file or folder> [--card=2] [--replace] [--all]
+//                                puts the game's saves (Game::saveFolders)
+//                                from a memory card (PCSX2's .ps2, or its
+//                                folder card) or a save (.psu, .max, .sps,
+//                                .xps, or a save's folder) on the installed
+//                                game's card (game/mc0; --card=2: game/mc1).
+//                                A save there already is kept unless
+//                                --replace; --all takes other games' too
+//   program --export-save <name> <file.psu> [--card=2]
+//                                writes the save of that folder of the card
+//                                as a .psu, for an emulator, a console or
+//                                another port
+//   program --list-saves [<file or folder>]
+//                                lists the saves on the installed game's
+//                                cards, or in a card or save file
 //   program <guest executable>   the runtime on that file, as it is: what the
 //                                test and recording scripts of a source tree do
 //
@@ -250,6 +265,12 @@ namespace ps2x::launcher
 
         // What tools start a game from a source tree with; keep the two in step.
         std::vector<EnvironmentDefault> environmentDefaults;
+
+        // The memory card folders that are the game's, or that it reads: the
+        // start of each name ("BISLPM-66360" for Ys V's own; "BISLPM-65926"
+        // for Ys IV's, which it links). --import-saves takes only those from
+        // a card unless told --all, and --list-saves marks them. Empty: any.
+        std::vector<const char *> saveFolders;
 
         // The runtime's entry point.
         int (*runtimeMain)(int argc, char *argv[]) = nullptr;

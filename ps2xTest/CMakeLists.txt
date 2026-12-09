@@ -58,6 +58,11 @@ add_library(ps2_test_lib STATIC
     ${CMAKE_SOURCE_DIR}/ps2xLauncher/src/install/sha1.cpp
     ${CMAKE_SOURCE_DIR}/ps2xLauncher/src/install/variant.cpp
     ${CMAKE_SOURCE_DIR}/ps2xLauncher/src/install/vcdiff.cpp
+    # And its saves: cards, .psu, .max and SharkPort files read, a save put
+    # on a card folder (src/saves).
+    src/ps2_launcher_saves_tests.cpp
+    ${CMAKE_SOURCE_DIR}/ps2xLauncher/src/saves/lzari.cpp
+    ${CMAKE_SOURCE_DIR}/ps2xLauncher/src/saves/saves.cpp
 )
 if(MSVC)
     # getenv as the launcher's own target has it for these.
@@ -67,6 +72,8 @@ if(MSVC)
         ${CMAKE_SOURCE_DIR}/ps2xLauncher/src/install/sha1.cpp
         ${CMAKE_SOURCE_DIR}/ps2xLauncher/src/install/variant.cpp
         ${CMAKE_SOURCE_DIR}/ps2xLauncher/src/install/vcdiff.cpp
+        ${CMAKE_SOURCE_DIR}/ps2xLauncher/src/saves/lzari.cpp
+        ${CMAKE_SOURCE_DIR}/ps2xLauncher/src/saves/saves.cpp
         PROPERTIES COMPILE_DEFINITIONS _CRT_SECURE_NO_WARNINGS)
 endif()
 

@@ -156,6 +156,35 @@ the source read through a cache of 1 MB blocks.
 `<result>.partial` first and moved into place once whole; the result has
 every byte xdelta3's `-d` gives it.
 
+## Saves
+
+The installed game's memory cards are folders beside its executable,
+`game/mc0` and `game/mc1`, a save one folder in them as on a console's card
+(the runtime's `MemoryCard.cpp`). `src/saves` brings saves in from what
+players keep them in, and takes them out:
+
+- `program --import-saves <file or folder> [--card=2] [--replace] [--all]`
+  puts saves on card 1 (`--card=2`: card 2). It reads a whole card, as PCSX2
+  (`.ps2`) and console dumps keep one, with the 16 bytes of ECC after each
+  page or without; PCSX2's folder card; a card folder such as ours; and one
+  save: `.psu` (uLaunchELF, the EMS adapter), `.max` (Action Replay MAX,
+  packed with Haruhiko Okumura's LZARI, decoded in `src/saves/lzari.cpp`),
+  `.sps` and `.xps` (SharkPort, X-Port), or a save's folder. Of a card it
+  takes the game's saves, the folders `Game::saveFolders` names (all where it
+  names none; `--all` takes every save). A save that is on the card already
+  is left as it is unless `--replace`, and is then replaced whole. Each save
+  is written beside the card's first (`<name>.new`) and moved in once whole.
+  PlayStation saves on a PS2 card are left out. Not read: CodeBreaker's
+  `.cbs` (encrypted) and the PS3's `.psv`.
+- `program --export-save <name> <file.psu> [--card=2]` writes the card's
+  save of that folder as a `.psu`, which PCSX2 (its memory card manager),
+  uLaunchELF and the card tools take.
+- `program --list-saves [<file or folder>]` lists the saves on the two
+  cards, or in a card or save file, the game's marked.
+
+They answer in a line per save and return 0, or 1 with the reason (a damaged
+card, a name a card cannot have).
+
 ## Under another launcher
 
 RecompLauncher and Quiver Launcher install, set up, update and start a port
@@ -267,7 +296,9 @@ file it ships, where its releases are, and the runtime's entry point. What a
 game leaves out is not shown: `credits` and `creditsNote` are the Credits
 panel, `githubUrl` and `kofiUrl` the footer's links, `achievements` (the
 list's text) the Achievements entry of the menu, and a launcher without them
-has none of these. Two things are worth a word:
+has none of these; `saveFolders` (the start of each memory card folder the
+game reads) is which saves `--import-saves` takes from a card. Two things
+are worth a word:
 
 - **The picture.** Nothing of a game ships with its port, so the picture
   behind the windows is made from the player's install: `Game::keyArt` is

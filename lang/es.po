@@ -340,6 +340,68 @@ msgstr "el parche no se aplicó: {1}"
 msgid "written: {1}"
 msgstr "escrito: {1}"
 
+#: ps2xLauncher/src/saves/cli.cpp
+msgid "{1} is not an option this command takes"
+msgstr "{1} no es una opción de esta orden"
+
+#: ps2xLauncher/src/saves/cli.cpp
+msgid "{1} KB in {2} file"
+msgid_plural "{1} KB in {2} files"
+msgstr[0] "{1} KB en {2} archivo"
+msgstr[1] "{1} KB en {2} archivos"
+
+#: ps2xLauncher/src/saves/cli.cpp
+msgid "No saves taken from {1}: {2}"
+msgstr "No se tomó ninguna partida de {1}: {2}"
+
+#: ps2xLauncher/src/saves/cli.cpp
+msgid "{1}: added"
+msgstr "{1}: añadida"
+
+#: ps2xLauncher/src/saves/cli.cpp
+msgid "{1}: replaced"
+msgstr "{1}: reemplazada"
+
+#: ps2xLauncher/src/saves/cli.cpp
+msgid "{1}: on the card already, left as it is (--replace replaces it)"
+msgstr "{1}: ya está en la tarjeta, se deja como está (--replace la reemplaza)"
+
+#: ps2xLauncher/src/saves/cli.cpp
+msgid "{1}: not added: {2}"
+msgstr "{1}: no añadida: {2}"
+
+#: ps2xLauncher/src/saves/cli.cpp
+msgid "{1} save of another game left out (--all takes every save)"
+msgid_plural "{1} saves of other games left out (--all takes every save)"
+msgstr[0] "{1} partida de otro juego no se tomó (--all toma todas las partidas)"
+msgstr[1] "{1} partidas de otros juegos no se tomaron (--all toma todas las partidas)"
+
+#: ps2xLauncher/src/saves/cli.cpp
+msgid "No saves of {1} in {2} ({3})"
+msgstr "No hay partidas de {1} en {2} ({3})"
+
+#: ps2xLauncher/src/saves/cli.cpp
+msgid "Memory card {1}: {2}"
+msgstr "Tarjeta de memoria {1}: {2}"
+
+#: ps2xLauncher/src/saves/cli.cpp
+msgid "No save named {1} on memory card {2}"
+msgstr "No hay ninguna partida llamada {1} en la tarjeta de memoria {2}"
+
+#: ps2xLauncher/src/saves/cli.cpp
+msgid "{1} not written: {2}"
+msgstr "{1} no escrito: {2}"
+
+#: ps2xLauncher/src/saves/cli.cpp
+msgid "{1} written: {2}, {3} file"
+msgid_plural "{1} written: {2}, {3} files"
+msgstr[0] "{1} escrito: {2}, {3} archivo"
+msgstr[1] "{1} escrito: {2}, {3} archivos"
+
+#: ps2xLauncher/src/saves/cli.cpp
+msgid "no saves"
+msgstr "ninguna partida"
+
 #: ps2xLauncher/src/ui/achievements_panel.cpp
 msgid "Jan"
 msgstr "ene"
