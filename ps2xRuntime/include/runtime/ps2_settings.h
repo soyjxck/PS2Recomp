@@ -206,6 +206,16 @@ namespace ps2x
     //   depth taken for marks over the scene; 0 for a game that has none,
     //   whose scenes' sprites (sparks, smoke) come out of the narrowed
     //   camera already narrowed.
+    // - A side's `towards` 2 keeps what it takes about the middle of the
+    //   frame, in its place on the 4:3 picture as a whole.
+    // - A side's `takes` says what it decides for, for a game that lays a
+    //   screen out in areas (gauges along one edge, the words beside them):
+    //   0, as it starts, a cluster whose first piece lies wholly inside it;
+    //   bit 1, a cluster whose first piece has its middle inside it (one
+    //   that slides in from past the edge as well); bit 2, a run of text
+    //   whose first letter has its middle inside it, before the cluster the
+    //   text starts in is asked. The first side in the list that takes a
+    //   cluster or a run of text has it.
     struct FlatLayer
     {
         float narrow = 1.0f;
@@ -216,8 +226,9 @@ namespace ps2x
         struct Side
         {
             float x0 = 0.0f, y0 = 0.0f, x1 = 0.0f, y1 = 0.0f;
-            int towards = 0; // -1 the left of the frame, 1 the right, 0 unused
-        } sides[4]{};
+            int towards = 0; // -1 the left of the frame, 1 the right, 2 its middle, 0 unused
+            int takes = 0;   // 0 clusters wholly inside; bit 1 clusters by their first piece's middle, bit 2 text
+        } sides[8]{};
         uint32_t pictures = 0;
         uint32_t textSprites = 0;
         uint32_t middle = 0;

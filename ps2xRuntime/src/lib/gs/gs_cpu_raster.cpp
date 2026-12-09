@@ -4452,6 +4452,29 @@ bool GSCpuBackend::NarrowFlat(const GSPrimitiveBatch &batch)
             return false;
         if (state.prim.tme && (ctx.tex0.psm == 0u || ctx.tex0.psm == 1u))
             return false;
+        // Where a side keeps what it takes: its edge of the frame, or the middle.
+        auto towardsOf = [&](const ps2x::FlatLayer::Side &side)
+        {
+            return side.towards < 0 ? 0.0f : side.towards == 2 ? width * 0.5f : width;
+        };
+        // (Side::takes) The first side that decides by the middle of a
+        // first piece, for clusters (bit 1) or text (bit 2), and has this
+        // piece's middle: where it keeps it; null for none.
+        float sideAbout = 0.0f;
+        auto sideTaking = [&](int bit) -> const float *
+        {
+            const float x = (left + right) * 0.5f, y = (top + bottom) * 0.5f;
+            for (const ps2x::FlatLayer::Side &side : layer.sides)
+            {
+                if (side.towards != 0 && (side.takes & bit) != 0 && x >= side.x0 && x <= side.x1 && y >= side.y0 &&
+                    y <= side.y1)
+                {
+                    sideAbout = towardsOf(side);
+                    return &sideAbout;
+                }
+            }
+            return nullptr;
+        };
         auto touches = [&](const FlatCluster &cluster, float reach)
         {
             return cluster.set && left <= cluster.x1 + reach && right >= cluster.x0 - reach && top <= cluster.y1 + reach &&
@@ -4495,7 +4518,11 @@ bool GSCpuBackend::NarrowFlat(const GSPrimitiveBatch &batch)
                 if (pictures && m_flatText.set)
                     note(m_flatTexts, m_flatTextsAt, m_flatText, m_flatLine);
                 float textAbout = width * 0.5f;
-                if (touches(m_flatCluster, 24.0f))
+                if (const float *side = sideTaking(2))
+                {
+                    textAbout = *side;
+                }
+                else if (touches(m_flatCluster, 24.0f))
                 {
                     textAbout = m_flatCluster.about;
                 }
@@ -4531,12 +4558,17 @@ bool GSCpuBackend::NarrowFlat(const GSPrimitiveBatch &batch)
                 m_flatCluster = {true, left, top, right, bottom, layer.middle != 0u ? width * 0.5f : (left + right) * 0.5f};
                 // A picture set in a line of text is of that text, which is
                 // drawn after it: where the text was the frame before.
-                const FlatSeen *text = !pictures ? nullptr : find(m_flatTexts, m_flatTextsAt, [&](const FlatSeen &one)
+                const float *area = sideTaking(1);
+                const FlatSeen *text = area || !pictures ? nullptr : find(m_flatTexts, m_flatTextsAt, [&](const FlatSeen &one)
                 {
                     return tall <= one.line * 1.6f && left >= one.box.x0 - 6.0f && right <= one.box.x1 + 6.0f &&
                            std::min(bottom, one.box.y1) - std::max(top, one.box.y0) >= tall * 0.5f;
                 });
-                if (text)
+                if (area)
+                {
+                    m_flatCluster.about = *area;
+                }
+                else if (text)
                 {
                     m_flatCluster.about = text->box.about;
                 }
@@ -4544,9 +4576,10 @@ bool GSCpuBackend::NarrowFlat(const GSPrimitiveBatch &batch)
                 {
                     for (const ps2x::FlatLayer::Side &side : layer.sides)
                     {
-                        if (side.towards != 0 && left >= side.x0 && right <= side.x1 && top >= side.y0 && bottom <= side.y1)
+                        if (side.towards != 0 && side.takes == 0 && left >= side.x0 && right <= side.x1 && top >= side.y0 &&
+                            bottom <= side.y1)
                         {
-                            m_flatCluster.about = side.towards < 0 ? 0.0f : width;
+                            m_flatCluster.about = towardsOf(side);
                             break;
                         }
                     }
