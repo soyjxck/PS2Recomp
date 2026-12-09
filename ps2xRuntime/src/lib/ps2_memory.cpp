@@ -494,6 +494,7 @@ bool PS2Memory::initialize(size_t ramSize)
     m_vif1PendingPath2ImageQwc = 0u;
     m_vif1PendingPath2DirectHl = false;
     m_vif1PendingPath2ImageRaw = false;
+    m_vif1Path2HeldTag.clear();
     resetEeTimers();
 
     try
@@ -1448,6 +1449,7 @@ bool PS2Memory::writeIORegister(uint32_t address, uint32_t value)
                 m_vif1PendingPath2ImageQwc = 0u;
                 m_vif1PendingPath2DirectHl = false;
                 m_vif1PendingPath2ImageRaw = false;
+                m_vif1Path2HeldTag.clear();
                 m_path3Masked = false;
                 if (wasPath3Masked)
                     flushMaskedPath3Packets();

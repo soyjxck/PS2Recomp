@@ -414,6 +414,10 @@ public:
     uint32_t m_vif1PendingPath2ImageQwc = 0u;
     bool m_vif1PendingPath2DirectHl = false;
     bool m_vif1PendingPath2ImageRaw = false;
+    // A PACKED or REGLIST GIF tag, with what came of its data, that the
+    // DIRECT carrying it ended in the middle of: the GIF takes the next
+    // DIRECT's data as the rest of it, so it goes to the GS with that.
+    std::vector<uint8_t> m_vif1Path2HeldTag;
     std::vector<std::vector<uint8_t>> m_path3MaskedFifo;
 
     struct PendingTransfer

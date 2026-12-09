@@ -178,6 +178,46 @@ namespace
         return 0u;
     }
 
+    // Where the last tag of a GIF packet starts if the packet ends before
+    // that tag's data does and the tag is PACKED or REGLIST; sizeBytes when
+    // every tag is whole, or the last one is IMAGE, whose data VIF1 sends
+    // on by itself (pendingGifImageQwc). Nor is a tag held for more than
+    // 64 KB still to come: a tag that asks for so much is not one.
+    uint32_t heldGifTagOffset(const uint8_t *data, uint32_t sizeBytes)
+    {
+        uint32_t offset = 0u;
+        while (offset + 16u <= sizeBytes)
+        {
+            uint64_t tagLo = 0u;
+            std::memcpy(&tagLo, data + offset, sizeof(tagLo));
+            const uint32_t tagStart = offset;
+            offset += 16u;
+
+            const uint32_t nloop = static_cast<uint32_t>(tagLo & 0x7FFFu);
+            const uint8_t flg = static_cast<uint8_t>((tagLo >> 58) & 0x3u);
+            uint32_t nreg = static_cast<uint32_t>((tagLo >> 60) & 0xFu);
+            if (nreg == 0u)
+                nreg = 16u;
+
+            uint64_t payloadBytes = 0u;
+            if (flg == 0u) // PACKED
+                payloadBytes = static_cast<uint64_t>(nloop) * nreg * 16ull;
+            else if (flg == 1u) // REGLIST, padded to a quadword
+                payloadBytes = ((static_cast<uint64_t>(nloop) * nreg * 8ull) + 15ull) & ~15ull;
+            else
+                payloadBytes = static_cast<uint64_t>(nloop) * 16ull;
+
+            const uint64_t availableBytes = sizeBytes - offset;
+            if (payloadBytes > availableBytes)
+            {
+                const bool held = flg <= 1u && payloadBytes - availableBytes <= 0x10000ull;
+                return held ? tagStart : sizeBytes;
+            }
+            offset += static_cast<uint32_t>(payloadBytes);
+        }
+        return sizeBytes;
+    }
+
     // An UNPACK with no mask, no addition and CL = WL = 1, which is nearly
     // every one a game sends: each vector is written whole to the next
     // qword, around the end of the memory. What the loop in unpackVectors
@@ -920,13 +960,35 @@ void PS2Memory::processVIF1Data(const uint8_t *data, uint32_t sizeBytes)
 
                 if (payloadQw > 0)
                 {
-                    submitGifPacket(GifPathId::Path2, payload, payloadQw * 16, true, directHl);
-
-                    const uint32_t pendingImageQw = pendingGifImageQwc(payload, payloadQw * 16u);
-                    if (pendingImageQw != 0u)
+                    // A tag an earlier DIRECT ended inside of goes on with
+                    // this one's data (Ys V sends a texture's A+D tag with
+                    // its first register, and the rest with the next
+                    // DIRECT); taken as a packet of its own, that data was
+                    // read as tags, and the picture as registers.
+                    const uint8_t *packet = payload;
+                    uint32_t packetBytes = payloadQw * 16u;
+                    std::vector<uint8_t> joined;
+                    if (!m_vif1Path2HeldTag.empty())
                     {
-                        m_vif1PendingPath2ImageQwc = pendingImageQw;
-                        m_vif1PendingPath2DirectHl = directHl;
+                        joined.swap(m_vif1Path2HeldTag);
+                        joined.insert(joined.end(), payload, payload + packetBytes);
+                        packet = joined.data();
+                        packetBytes = static_cast<uint32_t>(joined.size());
+                    }
+                    const uint32_t whole = heldGifTagOffset(packet, packetBytes);
+                    if (whole < packetBytes)
+                        m_vif1Path2HeldTag.assign(packet + whole, packet + packetBytes);
+
+                    if (whole > 0u)
+                    {
+                        submitGifPacket(GifPathId::Path2, packet, whole, true, directHl);
+
+                        const uint32_t pendingImageQw = pendingGifImageQwc(packet, whole);
+                        if (pendingImageQw != 0u)
+                        {
+                            m_vif1PendingPath2ImageQwc = pendingImageQw;
+                            m_vif1PendingPath2DirectHl = directHl;
+                        }
                     }
                 }
             }

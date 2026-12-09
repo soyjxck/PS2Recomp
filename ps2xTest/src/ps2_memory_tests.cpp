@@ -1499,6 +1499,61 @@ void register_ps2_memory_tests()
             t.Equals(mem.readIORegister(kVif1Ch + 0x20u), 0u, "VIF1 QWC should be cleared after drain");
         });
 
+        tc.Run("VIF1 DIRECT ending inside a GIF tag's data sends the tag on with the next DIRECT", [](TestCase &t)
+        {
+            PS2Memory mem;
+            t.IsTrue(mem.initialize(), "PS2Memory initialize should succeed");
+
+            std::vector<std::vector<uint8_t>> captured;
+            mem.setGifPacketCallback([&](const uint8_t *data, uint32_t sizeBytes)
+            {
+                captured.emplace_back(data, data + sizeBytes);
+            });
+
+            // As Ys V sends a texture: an A+D tag of four registers and the
+            // first of them in one DIRECT, the other three and the next tag
+            // in the DIRECT after it.
+            std::vector<uint8_t> first;
+            appendU32(first, makeVifCmd(0x50u, 0u, 2u));
+            appendU64(first, makeGifTag(4u, GIF_FMT_PACKED, 1u, false));
+            appendU64(first, 0xEull);
+            appendU64(first, 0x1111ull); // BITBLTBUF
+            appendU64(first, 0x50ull);
+            mem.processVIF1Data(first.data(), static_cast<uint32_t>(first.size()));
+            t.Equals(captured.size(), static_cast<size_t>(0u), "a tag without all of its data waits for the rest");
+
+            std::vector<uint8_t> second;
+            appendU32(second, makeVifCmd(0x50u, 0u, 5u));
+            appendU64(second, 0x2222ull); // TRXPOS
+            appendU64(second, 0x51ull);
+            appendU64(second, 0x3333ull); // TRXREG
+            appendU64(second, 0x52ull);
+            appendU64(second, 0ull); // TRXDIR
+            appendU64(second, 0x53ull);
+            appendU64(second, makeGifTag(1u, GIF_FMT_PACKED, 1u, true));
+            appendU64(second, 0xEull);
+            appendU64(second, 0x4444ull); // SCISSOR_1
+            appendU64(second, 0x40ull);
+            mem.processVIF1Data(second.data(), static_cast<uint32_t>(second.size()));
+
+            t.Equals(captured.size(), static_cast<size_t>(1u), "the tag goes to the GIF with the DIRECT that ends its data");
+            if (captured.size() != 1u)
+                return;
+            const std::vector<uint8_t> &packet = captured[0];
+            t.Equals(packet.size(), static_cast<size_t>(7u * 16u), "the held tag and its first register come first");
+            auto lo = [&](uint32_t qword)
+            {
+                uint64_t value = 0;
+                std::memcpy(&value, packet.data() + qword * 16u, sizeof(value));
+                return value;
+            };
+            t.Equals(lo(0), makeGifTag(4u, GIF_FMT_PACKED, 1u, false), "the A+D tag of four registers");
+            t.Equals(lo(1), 0x1111ull, "BITBLTBUF, from the first DIRECT");
+            t.Equals(lo(2), 0x2222ull, "TRXPOS, from the second DIRECT");
+            t.Equals(lo(5), makeGifTag(1u, GIF_FMT_PACKED, 1u, true), "the next tag where it was");
+            t.Equals(lo(6), 0x4444ull, "its register");
+        });
+
         tc.Run("VIF1 DMA chain preserves compact tag high bytes for DIRECT packets", [](TestCase &t)
         {
             PS2Memory mem;
